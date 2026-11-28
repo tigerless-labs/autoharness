@@ -143,7 +143,8 @@ def description_index(roots=None, *, agent_only=False, include_body_paths=None):
 
 def reflector_index(roots=None, *, transcript_path=None):
     """Writable live skills plus separately tagged owners used only for compare-first dedupe."""
-    writable = description_index(roots)
+    # Only agent-created skills are writable; hand-written ones are listed with the read-only owners.
+    writable = description_index(roots, agent_only=True)
     read_only = dedupe_index.read_only_index(roots or {}, transcript_path=transcript_path)
     return writable + "\n\n" + read_only if read_only else writable
 

@@ -15,7 +15,7 @@ Your input already contains these things; read them, don't search for them:
 
 1. Possibly a prior-context digest: a compressed run of the exchanges before the episode window (text and tool names only, tool outputs omitted). Background for understanding where the episode started — never quote it as evidence.
 2. A redacted raw slice of the host transcript (JSONL events) since the last reflection — the episode trace. It contains tool results, meta records, and truncation marks verbatim; read past the noise to the user/assistant story.
-3. A description index of writable live skills across both layers (`global` and `project`), followed when present by explicitly tagged **read-only dedupe owners**: archived skills, installed-plugin skills, scheduled tasks, CLAUDE.md files, and the current project's auto-memory index.
+3. A description index of writable live skills (the ones autoharness created) across both layers (`global` and `project`), followed when present by explicitly tagged **read-only dedupe owners**: hand-written live skills, archived skills, installed-plugin skills, scheduled tasks, CLAUDE.md files, and the current project's auto-memory index.
 4. The authoring + format spec the skill must satisfy. Write to **this** spec — do not infer format from existing skills.
 
 Use `Read` / `Grep` / `Glob` only to look closer at an *existing* skill's body when compare-first flags it as a candidate. The trace and the index are injected; never reconstruct them with tools.

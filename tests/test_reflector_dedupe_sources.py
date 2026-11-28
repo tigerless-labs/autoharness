@@ -2,7 +2,7 @@ import json
 
 from autoharness import config
 from autoharness.hook import dedupe_index, spawn
-from autoharness.lib import layer, skill_store
+from autoharness.lib import layer, sidecar, skill_store
 
 GOOD = "---\nname: {name}\ndescription: {description}\n---\n# body\n"
 
@@ -175,6 +175,35 @@ def test_reflector_gets_read_only_sources_but_curator_does_not(tmp_path):
     assert "nightly work" in reflector
     assert dedupe_index.READ_ONLY_HEADER not in curator
     assert "nightly work" not in curator
+
+
+def test_reflector_lists_handwritten_live_skills_as_read_only(tmp_path):
+    roots = _roots(tmp_path)
+    skill_store.write_body(
+        "project", "hand-deploy",
+        GOOD.format(name="hand-deploy", description="Use when deploying by hand"),
+        roots["project"],
+    )
+    skill_store.write_body(
+        "project", "agent-deploy",
+        GOOD.format(name="agent-deploy", description="Use when deploying via agent"),
+        roots["project"],
+    )
+    sidecar.create("project", "agent-deploy", 0, roots["project"])  # created_by:agent
+
+    reflector = spawn.reflector_index(roots)
+    writable, _, read_only = reflector.partition(dedupe_index.READ_ONLY_HEADER)
+
+    assert "deploying via agent" in writable
+    assert "deploying by hand" not in writable
+    rows = [json.loads(line[2:]) for line in read_only.splitlines() if line.startswith("- ")]
+    assert rows == [{
+        "description": "Use when deploying by hand",
+        "name": "hand-deploy",
+        "owner": "handwritten:project",
+        "read_only": True,
+        "skill_md": str((roots["project"] / "skills" / "hand-deploy" / "SKILL.md").absolute()),
+    }]
 
 
 def test_run_passes_transcript_memory_into_reflector_bundle(tmp_path):
