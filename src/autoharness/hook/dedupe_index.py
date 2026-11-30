@@ -42,12 +42,32 @@ def _bounded_lines(path):
             for line in text.splitlines()[:_MEMORY_MAX_LINES] if line.strip()]
 
 
-def _skill_row(path, owner):
+def _skill_row(path, owner, *, keep_unreadable=False):
+    """One JSON row for a SKILL.md owner.
+
+    keep_unreadable: a hand-written live skill must stay visible to compare-first even when its
+    body is symlinked (not followed) or not UTF-8, otherwise the reflector may recreate it.
+    """
     if path.is_symlink() or path.parent.is_symlink():
-        return None
+        if not keep_unreadable:
+            return None
+        return _json_row(
+            name=_one_line(path.parent.name),
+            note="symlinked skill body is not followed",
+            owner=owner,
+            read_only=True,
+        )
     try:
         text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError):
+    except UnicodeError:
+        if not keep_unreadable:
+            return None
+        try:
+            # a latin-1 SKILL.md must not drop the owner from the dedupe surface
+            text = path.read_bytes().decode("utf-8", errors="replace")
+        except OSError:
+            return None
+    except OSError:
         return None
     fm = validate._frontmatter(text) or {}
     return _json_row(
@@ -78,9 +98,10 @@ def _archive_rows(roots):
 def _agent_created(lyr, symbol, root):
     try:
         layer._check_name(symbol)
-        return sidecar.is_agent_created(lyr, symbol, root)
-    except (OSError, UnicodeError, ValueError):
+    except ValueError:
         return False
+    # same predicate as spawn.description_index(agent_only=True), so a skill is in exactly one list
+    return sidecar.is_agent_created_safe(lyr, symbol, root)
 
 
 def _handwritten_rows(roots):
@@ -95,7 +116,7 @@ def _handwritten_rows(roots):
         for body in bodies:
             if _agent_created(lyr, body.parent.name, root):
                 continue
-            row = _skill_row(body, f"handwritten:{lyr}")
+            row = _skill_row(body, f"handwritten:{lyr}", keep_unreadable=True)
             if row:
                 rows.append(row)
     return rows
