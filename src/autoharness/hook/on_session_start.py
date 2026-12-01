@@ -174,9 +174,13 @@ def _members(lyr, root):
             layer._check_name(name)
         except ValueError:
             continue
-        if not sidecar.is_agent_created(lyr, name, root):
+        try:
+            if not sidecar.is_agent_created(lyr, name, root):
+                continue
+            s = sidecar.read(lyr, name, root)
+        except (OSError, UnicodeError, ValueError, TypeError, AttributeError):
+            log.warning("skipping skill with unreadable sidecar: %s", path.parent)
             continue
-        s = sidecar.read(lyr, name, root)
         members.append({"name": name, "use": s.get("use", 0), "view": s.get("view", 0),
                         "anchor": s.get("anchor", 0)})
     return members

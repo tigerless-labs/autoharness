@@ -415,6 +415,26 @@ def test_unreadable_skill_metadata_does_not_suppress_valid_entries(tmp_path):
     assert "bad-sidecar" not in ctx
 
 
+def test_unreadable_sidecar_does_not_fail_the_session_start_hook(tmp_path, caplog):
+    roots = _roots(tmp_path)
+    _seed_desc(roots, "valid", "Use when the other sidecars are unreadable.")
+    for name, raw in (("list-sidecar", "[]"), ("brace-sidecar", "{")):
+        skill_store.write_body("project", name,
+                               f"---\nname: {name}\ndescription: Use when broken.\n---\nRule.\n",
+                               roots["project"])
+        sidecar.path("project", name, roots["project"]).write_text(raw)
+
+    out = on_session_start.on_session_start(roots=roots)
+
+    assert "project" in out["archived"]
+    assert "- valid [project]" in out["context"]
+    assert "list-sidecar" not in out["context"]
+    assert "brace-sidecar" not in out["context"]
+    warnings = [r for r in caplog.records if "skipping skill with unreadable sidecar" in r.getMessage()]
+    for name in ("list-sidecar", "brace-sidecar"):
+        assert any(r.getMessage().endswith(f"/{name}") for r in warnings)
+
+
 def test_index_suspended_injects_nothing_but_keeps_counting(tmp_path, monkeypatch):
     # the A/B arm E9 needs: the recall index off while every other part of the pipeline — the
     # lifecycle pass, the use/view counters, the last-run summary — behaves identically. Without it
