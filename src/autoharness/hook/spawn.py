@@ -125,7 +125,7 @@ def description_index(roots=None, *, agent_only=False, include_body_paths=None):
                     layer._check_name(symbol)
                 except ValueError:
                     continue  # handwritten skills cannot belong to the managed pool
-            if agent_only and not sidecar.is_agent_created(lyr, symbol, root):
+            if agent_only and not sidecar.is_agent_created_safe(lyr, symbol, root):
                 continue  # curator only ever sees its own skills; native/user stay out of the pool
             if include_body_paths:
                 lines.append(_body_index_entry(lyr, symbol, root))
@@ -143,7 +143,8 @@ def description_index(roots=None, *, agent_only=False, include_body_paths=None):
 
 def reflector_index(roots=None, *, transcript_path=None):
     """Writable live skills plus separately tagged owners used only for compare-first dedupe."""
-    writable = description_index(roots)
+    # Only agent-created skills are writable; hand-written ones are listed with the read-only owners.
+    writable = description_index(roots, agent_only=True)
     read_only = dedupe_index.read_only_index(roots or {}, transcript_path=transcript_path)
     return writable + "\n\n" + read_only if read_only else writable
 
