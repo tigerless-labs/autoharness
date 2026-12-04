@@ -463,6 +463,38 @@ def test_missing_skill_pointer_rejected(monkeypatch, tmp_path):
     assert any(m == "referenced skill regression-test-fails-first does not exist" for m in msgs)
 
 
+@pytest.mark.parametrize("ticks", ["`", "``", "```", "````"])
+def test_missing_skill_pointer_rejected_for_any_backtick_run(monkeypatch, tmp_path, ticks):
+    _skill_env(monkeypatch, tmp_path)
+    body = ("---\nname: foo\ndescription: Use when you need a sibling skill.\n---\n# Foo\n"
+            f"(see {ticks}regression-test-fails-first{ticks})\n")
+    msgs = [m for _, m in validate.validate(GOOD_INTENT, body, base_dir=tmp_path)["findings"]]
+    assert msgs.count("referenced skill regression-test-fails-first does not exist") == 1
+
+
+@pytest.mark.parametrize("ticks", ["`", "``", "```"])
+def test_live_skill_pointer_passes_for_any_backtick_run(monkeypatch, tmp_path, ticks):
+    g, _ = _skill_env(monkeypatch, tmp_path)
+    _store_skill(g, "regression-test-proves-the-bug")
+    body = ("---\nname: foo\ndescription: Use when you need a sibling skill.\n---\n# Foo\n"
+            f"(see {ticks}regression-test-proves-the-bug{ticks})\n")
+    v = validate.validate(GOOD_INTENT, body, base_dir=tmp_path)
+    assert v["ok"], v["findings"]
+
+
+@pytest.mark.parametrize("snippet", [
+    "Fuse ``docker-compose`` with the stack.",
+    "`see` ``missing-skill`` is how the earlier step was named.",
+    "see `foo` and ``missing-skill`` for the earlier step.",
+    "`see` `missing-skill` is how the earlier step was named.",
+])
+def test_double_backtick_text_that_is_not_a_pointer_is_not_flagged(monkeypatch, tmp_path, snippet):
+    _skill_env(monkeypatch, tmp_path)
+    body = f"---\nname: foo\ndescription: use when composing a stack.\n---\n{snippet}\n"
+    v = validate.validate(GOOD_INTENT, body, base_dir=tmp_path)
+    assert v["ok"], v["findings"]
+
+
 def test_live_skill_pointer_from_the_other_layer_passes(monkeypatch, tmp_path):
     g, _ = _skill_env(monkeypatch, tmp_path)
     _store_skill(g, "regression-test-proves-the-bug")
