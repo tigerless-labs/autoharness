@@ -435,6 +435,52 @@ def test_unreadable_sidecar_does_not_fail_the_session_start_hook(tmp_path, caplo
         assert any(r.getMessage().endswith(f"/{name}") for r in warnings)
 
 
+@pytest.mark.parametrize("override", [
+    {"anchor": "5"},
+    {"anchor": True},
+    {"anchor": 1.5},
+    {"use": None},
+    {"use": "3"},
+    {"use": True},
+    {"view": "2"},
+    {"view": None},
+    {"view": False},
+], ids=repr)
+def test_wrong_typed_sidecar_counter_does_not_fail_the_session_start_hook(tmp_path, monkeypatch, caplog,
+                                                                         override):
+    roots = _roots(tmp_path)
+    _small_knobs(monkeypatch)
+    _set_requests(roots, "project", 20)
+    _seed(roots, "a-good-sibling", 0)
+    _seed(roots, "bad-counter", 0)
+    _seed(roots, "z-good-sibling", 0)
+    data = {"created_by": "agent", "anchor": 0, "use": 0, "view": 0}
+    data.update(override)
+    sidecar.path("project", "bad-counter", roots["project"]).write_text(json.dumps(data))
+
+    out = on_session_start.on_session_start(roots=roots)
+
+    assert sorted(out["archived"]["project"]) == ["a-good-sibling", "z-good-sibling"]
+    for name in ("a-good-sibling", "z-good-sibling"):
+        assert not layer.symbol_dir("project", name, roots["project"]).exists()
+    assert layer.symbol_dir("project", "bad-counter", roots["project"]).exists()
+    warnings = [r for r in caplog.records if "skipping skill with unreadable sidecar" in r.getMessage()]
+    assert [r.getMessage().endswith("/bad-counter") for r in warnings] == [True]
+
+
+def test_missing_sidecar_counters_default_to_zero(tmp_path, monkeypatch, caplog):
+    roots = _roots(tmp_path)
+    _small_knobs(monkeypatch)
+    _set_requests(roots, "project", 20)
+    _seed(roots, "bare", 0)
+    sidecar.path("project", "bare", roots["project"]).write_text(json.dumps({"created_by": "agent"}))
+
+    out = on_session_start.on_session_start(roots=roots)
+
+    assert out["archived"]["project"] == ["bare"]
+    assert not [r for r in caplog.records if "unreadable sidecar" in r.getMessage()]
+
+
 def test_index_suspended_injects_nothing_but_keeps_counting(tmp_path, monkeypatch):
     # the A/B arm E9 needs: the recall index off while every other part of the pipeline — the
     # lifecycle pass, the use/view counters, the last-run summary — behaves identically. Without it

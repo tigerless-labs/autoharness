@@ -181,8 +181,11 @@ def _members(lyr, root):
         except (OSError, UnicodeError, ValueError, TypeError, AttributeError):
             log.warning("skipping skill with unreadable sidecar: %s", path.parent)
             continue
-        members.append({"name": name, "use": s.get("use", 0), "view": s.get("view", 0),
-                        "anchor": s.get("anchor", 0)})
+        values = {key: s.get(key, 0) for key in ("use", "view", "anchor")}
+        if not all(type(v) is int for v in values.values()):
+            log.warning("skipping skill with unreadable sidecar: %s", path.parent)
+            continue
+        members.append({"name": name, **values})
     return members
 
 
