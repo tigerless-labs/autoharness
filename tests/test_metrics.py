@@ -6,6 +6,8 @@ hardcoded magic numbers: the knobs are placeholders under calibration.
 """
 import json
 
+import pytest
+
 from autoharness.lib import layer, ledger, metrics, sidecar, skill_store
 
 
@@ -145,3 +147,50 @@ def test_category_dimension_does_not_reach_lifecycle(tmp_path):
     from autoharness.lib import lifecycle
     assert "category" not in inspect.signature(lifecycle.evaluate).parameters
     assert "category" not in inspect.getsource(lifecycle)
+
+
+def test_unsafe_live_skill_name_does_not_disable_metrics(tmp_path, caplog):
+    roots = _roots(tmp_path)
+    _seed(roots, "a-good", use=1, view=1)
+    _seed(roots, "z-good", use=1)
+    handwritten = layer.skills_dir("project", roots["project"]) / "My Notes"
+    handwritten.mkdir(parents=True)
+    (handwritten / "SKILL.md").write_text("body")
+    with caplog.at_level("WARNING"):
+        m = metrics.collect(roots)["project"]
+    assert m["live_symbols"] == 2
+    assert m["use_total"] == 2
+    assert m["view_total"] == 1
+    assert "My Notes" not in caplog.text
+    assert (handwritten / "SKILL.md").read_text() == "body"
+
+
+def test_unreadable_live_sidecar_does_not_disable_metrics(tmp_path):
+    roots = _roots(tmp_path)
+    _seed(roots, "a-good", use=1, view=1)
+    _seed(roots, "z-good", use=1)
+    skill_store.write_body("project", "broken", "---\nname: broken\ndescription: d\n---\nb", roots["project"])
+    broken = sidecar.path("project", "broken", roots["project"])
+    broken.write_text("{")
+    m = metrics.collect(roots)["project"]
+    assert m["live_symbols"] == 2
+    assert m["use_total"] == 2
+    assert m["view_total"] == 1
+    assert broken.read_text() == "{"
+
+
+@pytest.mark.parametrize("key,value", [
+    ("use", "3"), ("use", True), ("use", 1.5), ("view", None), ("patch", "1"), ("reused_gen", "2"),
+], ids=repr)
+def test_wrong_typed_live_counter_does_not_disable_metrics(tmp_path, key, value):
+    roots = _roots(tmp_path)
+    _seed(roots, "a-good", use=1, view=1)
+    _seed(roots, "bad", use=1)
+    _seed(roots, "z-good", use=1)
+    card = sidecar.read("project", "bad", roots["project"])
+    card[key] = value
+    sidecar.write("project", "bad", card, roots["project"])
+    m = metrics.collect(roots)["project"]
+    assert m["live_symbols"] == 2
+    assert m["use_total"] == 2
+    assert m["view_total"] == 1
