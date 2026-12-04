@@ -35,9 +35,12 @@ def ensure(skills_dir, prefix):
     if found is None:
         return None
     line, exclude = found
-    text = exclude.read_text(encoding="utf-8") if exclude.exists() else ""
-    if line not in text.splitlines():
-        exclude.parent.mkdir(parents=True, exist_ok=True)
-        with exclude.open("a", encoding="utf-8") as f:
-            f.write(("\n" if text and not text.endswith("\n") else "") + line + "\n")
+    try:
+        text = exclude.read_text(encoding="utf-8") if exclude.exists() else ""
+        if line not in text.splitlines():
+            exclude.parent.mkdir(parents=True, exist_ok=True)
+            with exclude.open("a", encoding="utf-8") as f:
+                f.write(("\n" if text and not text.endswith("\n") else "") + line + "\n")
+    except (OSError, UnicodeError):
+        return None
     return line

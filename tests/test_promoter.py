@@ -1,6 +1,7 @@
 import errno
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -1135,3 +1136,36 @@ def test_create_checks_the_other_layer_even_with_global_disabled(tmp_path, monke
     monkeypatch.setattr(promoter.config, "DISABLE_GLOBAL", True)
     v = promoter.promote(_create(level="project"), roots=roots)
     assert not v["ok"] and "routing" in _families(v)
+
+
+def _git_repo_with_exclude(tmp_path, monkeypatch, content):
+    monkeypatch.setattr(config, "SKILL_PREFIX", "ah-")
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / ".git" / "info").mkdir(exist_ok=True)
+    (repo / ".git" / "info" / "exclude").write_bytes(content)
+    return {"project": repo / ".claude", "global": tmp_path / "g"}
+
+
+def test_create_lands_and_is_accounted_when_info_exclude_is_not_utf8(tmp_path, monkeypatch):
+    roots = _git_repo_with_exclude(tmp_path, monkeypatch, b"# r\xe9sum\xe9 drafts\n")
+    v = promoter.promote(_create(name="ah-demo"), roots=roots)
+    assert v["ok"], v["findings"]
+    assert skill_store.exists("project", "ah-demo", roots["project"])
+    assert [e["action"] for e in ledger.read("project", "ah-demo", roots["project"])] == ["create"]
+
+
+def test_create_lands_and_is_accounted_when_info_exclude_is_unwritable(tmp_path, monkeypatch):
+    roots = _git_repo_with_exclude(tmp_path, monkeypatch, b"# drafts\n")
+    path_type = type(tmp_path)
+    real_open = path_type.open
+
+    def refuse_append(self, mode="r", *args, **kwargs):
+        if self.name == "exclude" and "a" in mode:
+            raise PermissionError(13, "Permission denied")
+        return real_open(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(path_type, "open", refuse_append)
+    v = promoter.promote(_create(name="ah-demo"), roots=roots)
+    assert v["ok"], v["findings"]
+    assert [e["action"] for e in ledger.read("project", "ah-demo", roots["project"])] == ["create"]
