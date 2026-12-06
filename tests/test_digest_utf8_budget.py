@@ -8,7 +8,7 @@ def test_unicode_digest_is_bounded_in_bytes_and_keeps_recent_exchange(tmp_path):
     records = [
         {"type": "user", "message": {"content": "界" * 10 + str(i)}} for i in range(6)
     ]
-    transcript.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in records))
+    transcript.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in records), encoding="utf-8")
     result = capture.digest(transcript, transcript.stat().st_size, max_digest_bytes=85)
     assert len(result.encode("utf-8")) <= 85
     assert "界" * 10 + "5" in result

@@ -26,6 +26,7 @@ retries a same-run dependent only after its target actually lands, so a rejected
 a false exemption.
 """
 import ast
+import os
 import re
 
 from autoharness import config
@@ -288,7 +289,8 @@ def subfile_references(body, *, base_dir, files=None):
         in_code = any(start <= match.start() < end for start, end in code_spans)
         if not (base_dir / ref).resolve().is_relative_to(base):
             continue
-        if not in_code and ref.endswith(".") and ref not in (files or {}) and not (base_dir / ref).is_file():
+        if (not in_code and ref.endswith(".") and ref not in (files or {})
+                and (os.name == "nt" or not (base_dir / ref).is_file())):
             plain = ref.rstrip(".")
             candidate = base_dir / plain
             if candidate.resolve().is_relative_to(base) \

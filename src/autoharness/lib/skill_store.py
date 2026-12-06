@@ -111,7 +111,7 @@ ORPHAN_TMP_MIN_AGE_S = 60
 def _ours(d):
     """A skill dir autoharness wrote (its sidecar says so), or the debris of one of its creates that died
     inside the sidecar write (nothing but .tmp files). Anyone else's skill is left alone."""
-    if d.is_symlink() or not d.is_dir():
+    if layer.is_link_or_junction(d) or not d.is_dir():
         return False
     try:
         meta = json.loads((d / ".sidecar.json").read_text(encoding="utf-8"))
@@ -139,7 +139,7 @@ def sweep_orphans(lyr, root=None):
     cutoff = time.time() - ORPHAN_TMP_MIN_AGE_S
     archive = layer.archive_dir(lyr, root)
     try:  # a linked .archive leads outside the layer: never walk it; an unreadable layer has none to walk
-        walk_archive = archive.is_dir() and not archive.is_symlink()
+        walk_archive = archive.is_dir() and not layer.is_link_or_junction(archive)
     except OSError:
         walk_archive = False
     dirs = [*_listing(skills), *(_listing(archive) if walk_archive else [])]

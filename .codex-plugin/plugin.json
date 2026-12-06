@@ -1,0 +1,8 @@
+{
+  "name": "autoharness",
+  "version": "0.5.3",
+  "description": "A self-maintaining skill layer that distills lessons from real coding sessions.",
+  "skills": "./skills",
+  "mcpServers": "./.codex-plugin/mcp.json",
+  "hooks": "./hooks/codex-hooks.json"
+}

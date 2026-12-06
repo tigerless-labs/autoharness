@@ -2,13 +2,13 @@
 <p align="center"><strong>Building the self-learning layer next-gen agents will ship with</strong></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ftigerless-labs%2Fautoharness%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=release&prefix=v&color=brightgreen" alt="release" /> <img src="https://img.shields.io/badge/python-3.11%2B-blue.svg" alt="python" /> <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey.svg" alt="platform" /> <img src="https://img.shields.io/badge/license-MIT-yellow.svg" alt="license MIT" /> <a href="https://repositoryradar.dev/repo/tigerless-labs/autoharness"><img src="https://repositoryradar.dev/badge/tigerless-labs/autoharness.svg" alt="Featured on Repository Radar" /></a>
+  <img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ftigerless-labs%2Fautoharness%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=release&prefix=v&color=brightgreen" alt="release" /> <img src="https://img.shields.io/badge/python-3.11%2B-blue.svg" alt="python" /> <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg" alt="platform" /> <img src="https://img.shields.io/badge/license-MIT-yellow.svg" alt="license MIT" /> <a href="https://repositoryradar.dev/repo/tigerless-labs/autoharness"><img src="https://repositoryradar.dev/badge/tigerless-labs/autoharness.svg" alt="Featured on Repository Radar" /></a>
 </p>
 
 **With autoharness, we're building the self-learning layer next-gen agents will ship with, learning skills from real work.**
-Today it runs on Claude Code: it **learns** skills from your real sessions, **merges** same-scenario ones instead of stacking near-duplicates, **updates** them in use,
-and **prunes** any that stop getting used — so the layer **stays clean on its own**, **touching only
-the skills it wrote itself**.
+It integrates with Claude Code and Codex, learning from real sessions, merging same-scenario skills,
+and updating only the skills it wrote itself. Claude Code also prunes skills that stop getting used;
+Codex keeps automatic archiving paused until the host exposes reliable skill-use telemetry.
 
 Same model, different harness — 42% → 78% on CORE-Bench ([HAL](https://arxiv.org/abs/2510.11977)).
 The harness does much of the work (swyx's **Big Model vs Big Harness**), yet it's still rebuilt by
@@ -25,10 +25,11 @@ hand every model generation. autoharness bets one slice of it — the skill laye
 
 ## Install
 
-**Requires Python 3.11+ as the `python3` on your PATH** — autoharness runs entirely as Python
-(zero third-party dependencies); its hooks and MCP server won't fire without it. The hooks resolve
-bare `python3`, so an older interpreter earlier on your PATH (Xcode ships 3.9.6 at
-`/usr/bin/python3`) turns every hook off for the session; autoharness says so on stderr.
+Autoharness requires Python 3.11+ and has no third-party Python runtime dependencies. Claude Code
+uses `python3` for hooks and the MCP server. Codex uses Python for hooks and MCP; `codex` CLI must
+be available on `PATH` for background reflection.
+
+### Claude Code
 
 Type these in the Claude Code input box.
 
@@ -56,8 +57,29 @@ server is declared in the manifest, not in a root `.mcp.json`, because the plugi
 root: a `.mcp.json` there would also be this checkout's project config, which outranks the plugin's
 same-command server and leaves the reflector without its tool in sessions inside the repo.
 
+### Codex
 
-### Update
+Add the repository as a Codex plugin marketplace, then install the plugin:
+
+```sh
+codex plugin marketplace add tigerless-labs/autoharness
+codex plugin add autoharness@autoharness
+```
+
+Start a new Codex session after installation. Codex-managed skills are stored in `.agents/skills/`
+for a project and `~/.agents/skills/` for the user. On Windows, hooks use the Python Launcher
+(`py -3`) when available; the bundled MCP server also needs `python` on `PATH`. The background
+reflector runs `codex exec` in an ephemeral read-only sandbox, so install the Codex CLI and make
+`codex` available to the plugin process.
+
+Codex does not currently expose dependable events for skill loads. Automatic archiving is therefore
+paused by default for Codex to avoid retiring skills that were used but not observed. Set
+`AUTOHARNESS_GRADUATION_SUSPENDED=0` only if you accept that limitation. Abandoned background runs
+are not automatically recovered on Windows; completed runs and normal session operation are
+unaffected.
+
+
+### Update (Claude Code)
 
 Update and uninstall are shown in their terminal form (`claude plugin …`); inside Claude Code the same
 operations live in the `/plugin` menu.
@@ -80,7 +102,7 @@ enable it once: `/plugin` → **Marketplaces** → **autoharness** → **Enable 
 installed copy is cached by the `version` in `plugin.json`; a release reaches users only when that
 field is bumped.
 
-### Uninstall
+### Uninstall (Claude Code)
 
 ```
 claude plugin uninstall autoharness@autoharness
@@ -105,11 +127,11 @@ configure unless you want to change the pace.
 | Variable | Default | What it does |
 |---|---|---|
 | `AUTOHARNESS_DISABLE_GLOBAL` | `0` | Set to `1` for a project-only deployment. Global create intents are rejected before staging and landing; global request/use/view counters, archiving, orphan sweeps, recall, curator snapshots, and metrics are skipped. Existing global skills stay untouched. Project-layer learning continues normally. |
-| `AUTOHARNESS_GLOBAL_ROOT` | _(unset)_ | Replaces the global layer root. Unset or blank follows `$CLAUDE_CONFIG_DIR` when set, otherwise `~/.claude`. Set it when autoharness itself has to run sandboxed (a pinned clone, CI, an evaluation harness) and the production skills library must stay untouched. The project layer is unaffected. |
-| `AUTOHARNESS_PROJECT_DIR` | `.claude` | Directory under the project root whose `skills/` holds the project layer. For example, `.agents` shares the library with other agent runtimes. |
+| `AUTOHARNESS_GLOBAL_ROOT` | _(unset)_ | Replaces the global layer root. Claude Code defaults to `$CLAUDE_CONFIG_DIR` or `~/.claude`; Codex defaults to `~/.agents`. Set it when autoharness itself has to run sandboxed (a pinned clone, CI, an evaluation harness) and the production skills library must stay untouched. The project layer is unaffected. |
+| `AUTOHARNESS_PROJECT_DIR` | host-specific | Directory under the project root whose `skills/` holds the project layer: `.claude` for Claude Code and `.agents` for Codex. |
 | `AUTOHARNESS_STATE_HOME` | _(unset)_ | Moves counters, intent queues, run accounts, snapshots, and the archive outside the layer roots into one directory per layer and root. Unset keeps state under each layer root. |
 | `AUTOHARNESS_SKILL_PREFIX` | _(unset)_ | Prefix required for every new skill name, such as `ah-`. On first landing in a Git repository, the matching skill-directory pattern is added to the clone-local shared `info/exclude`; hand-written skills remain visible to Git. |
-| `AUTOHARNESS_CHILD_ISOLATION` | `0` | Set to `1` to launch reflector and curator children without user or project settings sources, with only this plugin loaded and no session persistence. Off by default because a child may depend on settings such as an `apiKeyHelper`. |
+| `AUTOHARNESS_CHILD_ISOLATION` | `0` for Claude Code; `1` for Codex | Set to `1` to launch reflector and curator children without project instructions and with no session persistence. Codex uses an isolated working directory by default. |
 
 **Cadence — when it learns**
 
@@ -141,7 +163,7 @@ configure unless you want to change the pace.
 | `AUTOHARNESS_MATURITY_GLOBAL` | `300` | Same gate for the global layer — higher because a global skill loads in every project. |
 | `AUTOHARNESS_CAPACITY_PROJECT` | `50` | Cap on *mature* skills in the project layer. For graduates, capacity contention is the only death: nothing is archived until the mature pool exceeds this, then the lowest usage rates go first. It does not bound the session-start index: probation members are indexed too and are outside this cap, so the index is a function of the creation rate rather than of the two caps. |
 | `AUTOHARNESS_CAPACITY_GLOBAL` | `20` | Same cap for the global layer — smaller because its blast radius is every project. |
-| `AUTOHARNESS_GRADUATION_SUSPENDED` | `0` | Set to `1` to park graduation review entirely, so nothing is archived for going unused. Meant for when you have reason to doubt the recall surface: archiving on zero use would then be punishing skills for never having been offered. Capacity contention still applies. |
+| `AUTOHARNESS_GRADUATION_SUSPENDED` | `0` for Claude Code; `1` for Codex | Set to `1` to park graduation review entirely, so nothing is archived for going unused. Codex defaults to this because it does not report skill loads reliably. Capacity contention still applies. |
 | `AUTOHARNESS_SNAPSHOT_KEEP` | `5` | How many pre-run snapshots of each skill tree the curator keeps before merging. A merge is the one operation a single atomic rename can't undo. |
 
 **Notify — hearing about it as it happens**
@@ -153,7 +175,7 @@ notifier can delay a drain but never fail or replay it.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `AUTOHARNESS_NOTIFY` | _(unset)_ | Set to `desktop` for a native notification per run — `osascript` on macOS, `notify-send` on Linux when installed (a silent no-op otherwise). Names what landed and what was rejected, e.g. `create foo, patch bar · rejected: baz`. On macOS the notification is attributed to Script Editor; if nothing appears, allow it under System Settings → Notifications. |
+| `AUTOHARNESS_NOTIFY` | _(unset)_ | Set to `desktop` for a native notification per run — `osascript` on macOS, `notify-send` on Linux when installed, and a silent no-op on Windows. Names what landed and what was rejected, e.g. `create foo, patch bar · rejected: baz`. On macOS the notification is attributed to Script Editor; if nothing appears, allow it under System Settings → Notifications. |
 | `AUTOHARNESS_NOTIFY_CMD` | _(unset)_ | A command (split like a shell argv, never run through a shell) that receives the run record JSON — the same shape as `runs/<run-id>.json` — on stdin, with the one-line summary in `AUTOHARNESS_NOTIFY_SUMMARY`. The hook for Slack, webhooks, or anything else. Skill names are redacted first, and the command runs with the child-session guard set, so a notifier that launches `claude` isn't itself captured. Works alongside `desktop`. |
 | `AUTOHARNESS_NOTIFY_TIMEOUT_S` | `5` | Whole seconds, minimum 1, per channel: how long a notifier may hold up a drain. The `/learn` drain runs inside the host's Stop hook, so this is also the most it can delay a turn. |
 

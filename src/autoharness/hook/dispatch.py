@@ -60,6 +60,17 @@ _CHILD_ALLOWED_TOOLS = frozenset((
 ))
 
 
+def _child_tool_allowed(tool):
+    if tool in _CHILD_ALLOWED_TOOLS:
+        return True
+    if config.RUNTIME != "codex" or not isinstance(tool, str):
+        return False
+    normalized = tool.lower()
+    return normalized == "bash" or (
+        normalized.startswith("mcp__autoharness") and normalized.endswith("__stage_skill")
+    )
+
+
 def _roots(roots):
     return roots or {lyr: layer.default_root(lyr) for lyr in layer.LAYERS}
 
@@ -168,7 +179,7 @@ def dispatch(event, *, roots=None, reflect=None, consolidate=None):
         if name == "PreToolUse":
             tool = event.get("tool_name")
             child = bool(os.environ.get(config.CHILD_SESSION_ENV))
-            if child and tool not in _CHILD_ALLOWED_TOOLS:
+            if child and not _child_tool_allowed(tool):
                 return {"deny": True, "reason": "autoharness child may only read and stage intents"}
             maintenance_agent = _is_reflector(event) or _is_curator(event)
             if tool in _WRITE_TOOLS and (child or maintenance_agent):

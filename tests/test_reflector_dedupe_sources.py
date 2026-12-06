@@ -109,7 +109,7 @@ def test_indexes_scheduled_tasks_and_instruction_files(tmp_path):
 
     assert '"owner": "scheduled-task"' in index
     assert "nightly-maintenance" in index
-    assert str(user_rules) in index and str(project_rules) in index
+    assert json.dumps(str(user_rules))[1:-1] in index and json.dumps(str(project_rules))[1:-1] in index
     assert "always use uv" in index and "deploy with make release" in index
     assert index.count('"owner": "claude-md"') == 2
 
@@ -128,7 +128,7 @@ def test_indexes_only_current_projects_auto_memory(tmp_path):
 
     assert '"owner": "auto-memory"' in index
     assert "release procedure" in index
-    assert str(memory) in index
+    assert json.dumps(str(memory))[1:-1] in index
     assert "OTHER PROJECT SECRET" not in index
 
 
@@ -159,7 +159,7 @@ def test_global_disable_excludes_global_read_only_sources(tmp_path, monkeypatch)
     index = dedupe_index.read_only_index(roots)
 
     assert "global task" not in index
-    assert str(project_rules) in index
+    assert json.dumps(str(project_rules))[1:-1] in index
 
 
 def test_reflector_gets_read_only_sources_but_curator_does_not(tmp_path):
@@ -249,13 +249,13 @@ def test_non_utf8_handwritten_skill_stays_read_only(tmp_path):
     assert rows[0]["description"].startswith("D") and "ploiement" in rows[0]["description"]
 
 
-def test_symlinked_handwritten_skill_is_listed_by_name_only(tmp_path):
+def test_symlinked_handwritten_skill_is_listed_by_name_only(tmp_path, dir_link):
     roots = _roots(tmp_path)
     target = tmp_path / "dotfiles" / "skills" / "release"
     _skill(target, "release", "release flow")
     skills = roots["project"] / "skills"
     skills.mkdir(parents=True)
-    (skills / "release").symlink_to(target)
+    dir_link(skills / "release", target)
 
     rows = _read_only_rows(spawn.reflector_index(roots))
 

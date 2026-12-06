@@ -145,6 +145,8 @@ CHILD_SESSION_ENV = "AUTOHARNESS_CHILD_SESSION"  # recursion-guard signal: set O
 # (window+digest via stdin to the registered subagent) until the fork cache-hit spike passes.
 REFLECTOR_CARRIER = os.environ.get("AUTOHARNESS_CARRIER", "bundle")
 
+RUNTIME = os.environ.get("AUTOHARNESS_RUNTIME", "claude").strip().lower()
+
 REFLECTOR_AGENT = "autoharness:reflector"  # the --agent reference for spawn (plugin namespace, Phase 0 resolution pending live test)
 CURATOR_AGENT = "autoharness:curator"      # the --agent reference for the periodic consolidation pass (same spawn chain as reflector)
 # Unset means "let the agent frontmatter decide" (currently `model: haiku`), preserving the exact
@@ -152,6 +154,7 @@ CURATOR_AGENT = "autoharness:curator"      # the --agent reference for the perio
 REFLECTOR_MODEL = _str_env("AUTOHARNESS_REFLECTOR_MODEL")
 CURATOR_MODEL = _str_env("AUTOHARNESS_CURATOR_MODEL")
 CLAUDE_BIN = shutil.which("claude") or "claude"  # the child-session executable for spawn; which() honours PATHEXT so Windows resolves claude.cmd (bare "claude" raises WinError 2 under CreateProcess); overridable in tests
+CODEX_BIN = shutil.which("codex") or "codex"
 RUN_ID_ENV = "AUTOHARNESS_RUN_ID"           # spawn injects the intent-queue run_id into the child session via env (read by stage_skill)
 # The queue for intents staged from a live user session (/learn, or the model acting on its own).
 # spawn injects a run id into every child it launches and drains that run when the child exits; a

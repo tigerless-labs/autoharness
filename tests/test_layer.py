@@ -27,6 +27,15 @@ def test_default_roots_differ_between_layers():
     assert layer.default_root("global") != layer.default_root("project")
 
 
+def test_link_or_junction_fallback_detects_windows_reparse_points(tmp_path, dir_link, monkeypatch):
+    target = tmp_path / "target"
+    target.mkdir()
+    junction = tmp_path / "junction"
+    dir_link(junction, target)
+    monkeypatch.setattr(type(junction), "is_junction", None, raising=False)
+    assert layer.is_link_or_junction(junction)
+
+
 # --- global root env override (sandboxed installs never reach the real ~/.claude) ---
 
 def test_global_root_env_overrides_home(monkeypatch, tmp_path):
@@ -312,6 +321,13 @@ def test_project_root_inside_claude_dir_maps_to_its_owner(main_repo, monkeypatch
     assert _project_root_at(monkeypatch, skills) == main_repo / ".claude"
 
 
+def test_project_root_inside_agents_dir_maps_to_its_owner(main_repo, monkeypatch):
+    monkeypatch.setenv("AUTOHARNESS_PROJECT_DIR", ".agents")
+    skills = main_repo / ".agents" / "skills"
+    skills.mkdir(parents=True)
+    assert _project_root_at(monkeypatch, skills) == main_repo / ".agents"
+
+
 def test_project_root_claude_dir_itself_maps_to_its_owner(main_repo, monkeypatch):
     (main_repo / ".claude").mkdir()
     assert _project_root_at(monkeypatch, main_repo / ".claude") == main_repo / ".claude"
@@ -336,6 +352,7 @@ def test_project_root_separate_repo_inside_claude_dir_stays_cwd(main_repo, monke
 def test_project_root_under_home_claude_dir_stays_cwd(main_repo, monkeypatch):
     # the home .claude is the global layer: mapping to its owner would merge the two layers
     monkeypatch.setenv("HOME", str(main_repo))
+    monkeypatch.setenv("USERPROFILE", str(main_repo))
     skills = main_repo / ".claude" / "skills"
     skills.mkdir(parents=True)
     layer._main_worktree_root_resolved.cache_clear()

@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "autoharness_stage_skill": {
+      "command": "python",
+      "args": ["-m", "autoharness.stage_skill.server"],
+      "env": {
+        "PYTHONPATH": "${PLUGIN_ROOT}/src",
+        "AUTOHARNESS_RUNTIME": "codex",
+        "AUTOHARNESS_GLOBAL_ROOT": "~/.agents",
+        "AUTOHARNESS_PROJECT_DIR": ".agents",
+        "AUTOHARNESS_GRADUATION_SUSPENDED": "1",
+        "AUTOHARNESS_CHILD_ISOLATION": "1"
+      }
+    }
+  }
+}

@@ -26,9 +26,8 @@ log = logging.getLogger(__name__)
 # autoharness ownership metadata the native list lacks: category and layer. Repeating descriptions
 # wastes context and makes large hook output get persisted behind a short preview.
 INDEX_HEADER = (
-    "Autoharness-managed skills are already present with full descriptions in Claude Code's native "
-    "skill list. You MUST consider loading a matching skill before proceeding. This compact map adds "
-    "category and ownership layer only."
+    "Autoharness-managed skills are available in the host's native skill list. You MUST consider "
+    "loading a matching skill before proceeding. This compact map adds category and ownership layer only."
 )
 
 
@@ -45,8 +44,8 @@ def _read_hint(roots, cwd):
     skills = layer.skills_dir(layer.PROJECT, roots.get(layer.PROJECT)).resolve()
     if Path(cwd).resolve().is_relative_to(skills.parent.parent):
         return None
-    return (f"[project] skills live outside this checkout, so the Skill tool cannot load them: "
-            f"Read {skills}/<name>/SKILL.md instead.")
+    return (f"[project] skills live outside this checkout and may not appear in native skill discovery: "
+            f"open {skills}/<name>/SKILL.md directly when one matches.")
 
 
 def _compact_map(groups, hint=None):

@@ -24,6 +24,30 @@ def test_hooks_route_all_events_to_dispatch():
     assert (ROOT / "src/autoharness/hook/dispatch.py").exists()
 
 
+def test_codex_manifest_registers_hooks_skills_and_stage_server():
+    manifest = _load(".codex-plugin/plugin.json")
+    assert manifest["name"] == "autoharness"
+    assert manifest["skills"] == "./skills"
+    assert manifest["mcpServers"] == "./.codex-plugin/mcp.json"
+    assert manifest["hooks"] == "./hooks/codex-hooks.json"
+    mcp = _load(".codex-plugin/mcp.json")["mcpServers"]["autoharness_stage_skill"]
+    assert mcp["command"] == "python"
+    assert "autoharness.stage_skill.server" in mcp["args"]
+    assert mcp["env"]["AUTOHARNESS_RUNTIME"] == "codex"
+    assert mcp["env"]["AUTOHARNESS_GLOBAL_ROOT"] == "~/.agents"
+    assert mcp["env"]["AUTOHARNESS_PROJECT_DIR"] == ".agents"
+
+
+def test_codex_hooks_use_windows_override_for_every_supported_event():
+    hooks = _load("hooks/codex-hooks.json")["hooks"]
+    assert set(hooks) == {"SessionStart", "Stop", "PreToolUse", "SessionEnd"}
+    for groups in hooks.values():
+        for group in groups:
+            for hook in group["hooks"]:
+                assert "autoharness.hook.codex_dispatch" in hook["command"]
+                assert "codex-dispatch.ps1" in hook["commandWindows"]
+
+
 def test_pretooluse_reaches_dispatch_for_every_tool_exactly_once():
     # direction H: the activity numerator is *every* main-session tool call, so a tool-name
     # matcher would silently drop Bash/Grep/Task from the count. One catch-all group, not

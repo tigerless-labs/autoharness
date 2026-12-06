@@ -48,7 +48,7 @@ def _skill_row(path, owner, *, keep_unreadable=False):
     keep_unreadable: a hand-written live skill must stay visible to compare-first even when its
     body is symlinked (not followed) or not UTF-8, otherwise the reflector may recreate it.
     """
-    if path.is_symlink() or path.parent.is_symlink():
+    if layer.is_link_or_junction(path) or layer.is_link_or_junction(path.parent):
         if not keep_unreadable:
             return None
         return _json_row(
