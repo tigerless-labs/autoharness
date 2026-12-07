@@ -72,6 +72,11 @@ for a project and `~/.agents/skills/` for the user. On Windows, hooks use the Py
 reflector runs `codex exec` in an ephemeral read-only sandbox, so install the Codex CLI and make
 `codex` available to the plugin process.
 
+The bundled MCP server starts from the plugin directory so its Python imports do not depend on
+host placeholder expansion. Interactive `stage_skill` calls must pass the absolute project
+working directory as `project_dir`; `/learn` supplies that context. Background runs use their
+host-pinned project root instead.
+
 Codex does not currently expose dependable events for skill loads. Automatic archiving is therefore
 paused by default for Codex to avoid retiring skills that were used but not observed. Set
 `AUTOHARNESS_GRADUATION_SUSPENDED=0` only if you accept that limitation. Abandoned background runs

@@ -30,6 +30,51 @@ def test_tool_schema_advertises_contract():
     assert set(server.TOOL_SCHEMA["required"]) == {"action", "name", "reason", "evidence"}
 
 
+@pytest.mark.parametrize("project_dir", [None, "", " ", "relative", 42, {}, "\x00"])
+def test_codex_interactive_staging_rejects_invalid_project_dir(tmp_path, monkeypatch, project_dir):
+    monkeypatch.setattr(config, "RUNTIME", "codex")
+    monkeypatch.chdir(tmp_path)
+    result = server.stage(_params(project_dir=project_dir), run_id=config.INTERACTIVE_RUN_ID)
+    assert not result["ok"]
+    assert "project_dir" in str(result["errors"])
+    assert not (tmp_path / ".agents").exists()
+
+
+def test_codex_interactive_staging_rejects_missing_directory(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "RUNTIME", "codex")
+    result = server.stage(_params(project_dir=str(tmp_path / "missing")), run_id=config.INTERACTIVE_RUN_ID)
+    assert not result["ok"] and "project_dir" in str(result["errors"])
+    assert not (tmp_path / "missing").exists()
+
+
+def test_codex_pinned_root_cannot_be_redirected_by_project_dir(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "RUNTIME", "codex")
+    pinned, other = tmp_path / "pinned", tmp_path / "other"
+    other.mkdir()
+    result = server.stage(_params(project_dir=str(other)), run_id=RUN, root=pinned)
+    assert result["ok"]
+    assert len(intent_queue.read(RUN, pinned)) == 1
+    assert not (other / ".agents").exists()
+
+
+def test_codex_unpinned_background_run_cannot_use_model_project_dir(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "RUNTIME", "codex")
+    result = server.stage(_params(project_dir=str(tmp_path)), run_id=RUN)
+    assert not result["ok"] and "host-pinned" in str(result["errors"])
+    assert not (tmp_path / ".agents").exists()
+
+
+def test_claude_interactive_staging_keeps_cwd_default(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "RUNTIME", "claude")
+    monkeypatch.setenv("AUTOHARNESS_PROJECT_DIR", ".claude")
+    monkeypatch.delenv(config.PROJECT_ROOT_ENV, raising=False)
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
+    result = server.stage(_params(), run_id=config.INTERACTIVE_RUN_ID)
+    assert result["ok"]
+    assert len(intent_queue.read(config.INTERACTIVE_RUN_ID, tmp_path / ".claude")) == 1
+
+
 def test_create_appends_and_no_tree_write(tmp_path):
     v = server.stage(_params(), run_id=RUN, root=tmp_path)
     assert v["ok"], v["errors"]

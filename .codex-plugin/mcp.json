@@ -2,14 +2,17 @@
   "mcpServers": {
     "autoharness_stage_skill": {
       "command": "python",
-      "args": ["-m", "autoharness.stage_skill.server"],
+      "args": ["-X", "utf8", "-m", "autoharness.stage_skill.codex_server"],
+      "cwd": "./",
+      "env_vars": [
+        "AUTOHARNESS_RUN_ID", "AUTOHARNESS_PROJECT_ROOT", "AUTOHARNESS_STATE_HOME",
+        "AUTOHARNESS_GLOBAL_ROOT", "AUTOHARNESS_PROJECT_DIR", "AUTOHARNESS_DISABLE_GLOBAL",
+        "AUTOHARNESS_CHILD_SESSION", "AUTOHARNESS_CHILD_ISOLATION", "AUTOHARNESS_GRADUATION_SUSPENDED",
+        "AUTOHARNESS_SKILL_PREFIX", "AUTOHARNESS_INDEX_DESC_MAX_CHARS"
+      ],
       "env": {
-        "PYTHONPATH": "${PLUGIN_ROOT}/src",
-        "AUTOHARNESS_RUNTIME": "codex",
-        "AUTOHARNESS_GLOBAL_ROOT": "~/.agents",
-        "AUTOHARNESS_PROJECT_DIR": ".agents",
-        "AUTOHARNESS_GRADUATION_SUSPENDED": "1",
-        "AUTOHARNESS_CHILD_ISOLATION": "1"
+        "PYTHONPATH": "src",
+        "AUTOHARNESS_RUNTIME": "codex"
       }
     }
   }
