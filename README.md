@@ -77,6 +77,9 @@ host placeholder expansion. Interactive `stage_skill` calls must pass the absolu
 working directory as `project_dir`; `/learn` supplies that context. Background runs use their
 host-pinned project root instead.
 
+Isolated Codex maintenance children preapprove only AutoHarness's `stage_skill` proposal tool,
+so unattended reflection can stage intents while the host's saved tool policies remain unchanged.
+
 Codex does not currently expose dependable events for skill loads. Automatic archiving is therefore
 paused by default for Codex to avoid retiring skills that were used but not observed. Set
 `AUTOHARNESS_GRADUATION_SUSPENDED=0` only if you accept that limitation. Abandoned background runs
@@ -136,7 +139,7 @@ configure unless you want to change the pace.
 | `AUTOHARNESS_PROJECT_DIR` | host-specific | Directory under the project root whose `skills/` holds the project layer: `.claude` for Claude Code and `.agents` for Codex. |
 | `AUTOHARNESS_STATE_HOME` | _(unset)_ | Moves counters, intent queues, run accounts, snapshots, and the archive outside the layer roots into one directory per layer and root. Unset keeps state under each layer root. |
 | `AUTOHARNESS_SKILL_PREFIX` | _(unset)_ | Prefix required for every new skill name, such as `ah-`. On first landing in a Git repository, the matching skill-directory pattern is added to the clone-local shared `info/exclude`; hand-written skills remain visible to Git. |
-| `AUTOHARNESS_CHILD_ISOLATION` | `0` for Claude Code; `1` for Codex | Set to `1` to launch reflector and curator children without project instructions and with no session persistence. Codex uses an isolated working directory by default. |
+| `AUTOHARNESS_CHILD_ISOLATION` | `0` for Claude Code; `1` for Codex | Set to `1` to launch reflector and curator children without project instructions and with no session persistence. Codex uses an isolated working directory and disables unrelated user-configured MCP servers and plugins for the child, preserving model/auth settings and AutoHarness. |
 
 **Cadence — when it learns**
 

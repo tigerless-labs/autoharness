@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tarfile
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -111,6 +112,33 @@ def test_codex_command_is_ephemeral_and_read_only():
     assert cmd[cmd.index("-c") + 1] == 'approval_policy="never"'
     assert cmd[cmd.index("--model") + 1] == "gpt-codex"
     assert cmd[-1] == "-"
+
+
+def test_codex_child_isolation_disables_unrelated_integrations_without_changing_settings(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CHILD_ISOLATION", True)
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    path = tmp_path / "config.toml"
+    settings = ('[mcp_servers."unrelated.docs"]\nurl = "https://example.invalid/mcp"\n'
+                '[mcp_servers.autoharness_stage_skill]\ncommand = "python"\n'
+                '[plugins."autoharness@fixture"]\nenabled = true\n'
+                '[plugins."other.plugin@fixture"]\nenabled = true\n')
+    path.write_text(settings, encoding="utf-8")
+
+    command = spawn.build_codex_command(codex_bin="codex")
+    overrides = {}
+    for i, value in enumerate(command):
+        if value == "-c":
+            overrides.update(tomllib.loads(command[i + 1]))
+
+    assert overrides["mcp_servers"] == {"unrelated.docs": {"enabled": False}}
+    assert overrides["plugins"] == {
+        "_default": {"enabled": False}, "other.plugin@fixture": {"enabled": False},
+        "autoharness@fixture": {"mcp_servers": {"autoharness_stage_skill": {
+            "tools": {"stage_skill": {"approval_mode": "approve"}},
+        }}},
+    }
+    assert "model_providers" not in overrides
+    assert path.read_text(encoding="utf-8") == settings
 
 
 def test_codex_prompt_embeds_agent_instructions_without_claude_frontmatter():

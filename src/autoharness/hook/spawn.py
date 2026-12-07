@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -216,10 +217,38 @@ def build_command(*, agent, claude_bin, model=None):
             *_model_args(model), *isolation_args()]
 
 
+def _codex_isolation_args():
+    if not config.CHILD_ISOLATION:
+        return []
+    codex_home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser()
+    try:
+        settings = tomllib.loads((codex_home / "config.toml").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        settings = {}
+    servers = set(settings.get("mcp_servers", {})) - {"autoharness_stage_skill"}
+    namespace = config.REFLECTOR_AGENT.split(":", 1)[0]
+    plugins = {"_default"} | {
+        name for name in settings.get("plugins", {}) if name.split("@", 1)[0] != namespace
+    }
+    args = []
+    for section, names in (("mcp_servers", servers), ("plugins", plugins)):
+        if names:
+            # Keep model/auth settings and quote integration names, which may contain dots.
+            entries = ", ".join(f"{json.dumps(name)} = {{enabled = false}}" for name in sorted(names))
+            if section == "plugins":
+                staging = ('{mcp_servers = {autoharness_stage_skill = {tools = '
+                           '{stage_skill = {approval_mode = "approve"}}}}}')
+                for name in sorted(settings.get("plugins", {})):
+                    if name.split("@", 1)[0] == namespace:
+                        entries += f", {json.dumps(name)} = {staging}"
+            args.extend(["-c", f"{section} = {{{entries}}}"])
+    return args
+
+
 def build_codex_command(*, codex_bin=None, model=None):
     return [codex_bin or config.CODEX_BIN, "exec", "--ephemeral", "--skip-git-repo-check",
             "--sandbox", "read-only",
-            "-c", 'approval_policy="never"', *_model_args(model), "-"]
+            "-c", 'approval_policy="never"', *_codex_isolation_args(), *_model_args(model), "-"]
 
 
 def build_codex_prompt(agent, bundle):
