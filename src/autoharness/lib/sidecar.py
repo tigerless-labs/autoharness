@@ -16,8 +16,11 @@ Counter bumps hold an exclusive per-symbol lock across the whole read-modify-wri
 hooks preserve independent use/view/patch increments and the reuse generation.
 """
 import json
+import logging
 
 from autoharness.lib import atomic, layer, lock
+
+log = logging.getLogger(__name__)
 
 FILENAME = ".sidecar.json"
 
@@ -91,3 +94,21 @@ def credit(lyr, name, *, use=0, view=0, root=None):
 
 def is_agent_created(lyr, name, root=None):
     return read(lyr, name, root).get("created_by") == "agent"
+
+
+# A sidecar that is missing pieces, truncated, or not a JSON object must not take a hook down.
+UNREADABLE_ERRORS = (OSError, UnicodeError, ValueError, TypeError, AttributeError)
+
+
+def is_agent_created_safe(lyr, name, root=None):
+    """is_agent_created, but an unreadable or malformed sidecar counts as "not agent-created".
+
+    Callers that only sort skills into writable (agent-created) and read-only (hand-written) share
+    this one predicate, so a skill lands in exactly one of the two lists. Treating a broken sidecar
+    as hand-written is the safe side: the promoter refuses to modify such a skill anyway.
+    """
+    try:
+        return is_agent_created(lyr, name, root)
+    except UNREADABLE_ERRORS:
+        log.warning("treating skill with unreadable sidecar as hand-written: %s/%s", lyr, name)
+        return False

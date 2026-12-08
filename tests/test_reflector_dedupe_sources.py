@@ -1,8 +1,10 @@
 import json
 
+import pytest
+
 from autoharness import config
 from autoharness.hook import dedupe_index, spawn
-from autoharness.lib import layer, skill_store
+from autoharness.lib import layer, sidecar, skill_store
 
 GOOD = "---\nname: {name}\ndescription: {description}\n---\n# body\n"
 
@@ -175,6 +177,94 @@ def test_reflector_gets_read_only_sources_but_curator_does_not(tmp_path):
     assert "nightly work" in reflector
     assert dedupe_index.READ_ONLY_HEADER not in curator
     assert "nightly work" not in curator
+
+
+def test_reflector_lists_handwritten_live_skills_as_read_only(tmp_path):
+    roots = _roots(tmp_path)
+    skill_store.write_body(
+        "project", "hand-deploy",
+        GOOD.format(name="hand-deploy", description="Use when deploying by hand"),
+        roots["project"],
+    )
+    skill_store.write_body(
+        "project", "agent-deploy",
+        GOOD.format(name="agent-deploy", description="Use when deploying via agent"),
+        roots["project"],
+    )
+    sidecar.create("project", "agent-deploy", 0, roots["project"])  # created_by:agent
+
+    reflector = spawn.reflector_index(roots)
+    writable, _, read_only = reflector.partition(dedupe_index.READ_ONLY_HEADER)
+
+    assert "deploying via agent" in writable
+    assert "deploying by hand" not in writable
+    rows = [json.loads(line[2:]) for line in read_only.splitlines() if line.startswith("- ")]
+    assert rows == [{
+        "description": "Use when deploying by hand",
+        "name": "hand-deploy",
+        "owner": "handwritten:project",
+        "read_only": True,
+        "skill_md": str((roots["project"] / "skills" / "hand-deploy" / "SKILL.md").absolute()),
+    }]
+
+
+
+def _read_only_rows(reflector):
+    _, _, read_only = reflector.partition(dedupe_index.READ_ONLY_HEADER)
+    return [json.loads(line[2:]) for line in read_only.splitlines() if line.startswith("- ")]
+
+
+@pytest.mark.parametrize("raw", ["", '{"created_by": "ag', "[]", '"agent"', "null"])
+def test_malformed_sidecar_does_not_stop_reflection(tmp_path, raw):
+    roots = _roots(tmp_path)
+    skill_store.write_body(
+        "project", "broken",
+        GOOD.format(name="broken", description="Use when the sidecar is broken"),
+        roots["project"],
+    )
+    sidecar.path("project", "broken", roots["project"]).write_text(raw, encoding="utf-8")
+
+    reflector = spawn.reflector_index(roots)
+    writable, _, _ = reflector.partition(dedupe_index.READ_ONLY_HEADER)
+
+    assert "sidecar is broken" not in writable
+    assert [(r["name"], r["owner"]) for r in _read_only_rows(reflector)] == [
+        ("broken", "handwritten:project"),
+    ]
+    # the curator shares the predicate and must not crash either
+    assert "sidecar is broken" not in spawn.description_index(roots, agent_only=True)
+
+
+def test_non_utf8_handwritten_skill_stays_read_only(tmp_path):
+    roots = _roots(tmp_path)
+    body = roots["project"] / "skills" / "deploy" / "SKILL.md"
+    body.parent.mkdir(parents=True)
+    body.write_bytes("---\nname: deploy\ndescription: D\u00e9ploiement\n---\n".encode("latin-1"))
+
+    rows = _read_only_rows(spawn.reflector_index(roots))
+
+    assert len(rows) == 1
+    assert rows[0]["name"] == "deploy"
+    assert rows[0]["owner"] == "handwritten:project"
+    assert rows[0]["description"].startswith("D") and "ploiement" in rows[0]["description"]
+
+
+def test_symlinked_handwritten_skill_is_listed_by_name_only(tmp_path):
+    roots = _roots(tmp_path)
+    target = tmp_path / "dotfiles" / "skills" / "release"
+    _skill(target, "release", "release flow")
+    skills = roots["project"] / "skills"
+    skills.mkdir(parents=True)
+    (skills / "release").symlink_to(target)
+
+    rows = _read_only_rows(spawn.reflector_index(roots))
+
+    assert rows == [{
+        "name": "release",
+        "note": "symlinked skill body is not followed",
+        "owner": "handwritten:project",
+        "read_only": True,
+    }]
 
 
 def test_run_passes_transcript_memory_into_reflector_bundle(tmp_path):
