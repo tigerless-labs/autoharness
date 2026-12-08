@@ -18,6 +18,8 @@ standard proposal chain, never by writing files.
    the new version wins everywhere.
 4. Stage every change exclusively via the `stage_skill` tool, one intent per
    lesson, with `reason` and a verbatim `evidence` quote from this session.
+   In Codex, also pass `project_dir` as the absolute working directory of the
+   project being taught; the MCP server starts in the plugin package.
    The deterministic promoter validates and lands; rejects are reported at
    the next session start.
 

@@ -129,11 +129,11 @@ def _remove_subfile(level, name, rel, root):
 def _occupied(base_dir):
     # a create that died inside its own sidecar write leaves only the bare dir and, after a hard kill,
     # a top-level *.tmp orphan; anything else — a subdir, a symlink, the dir itself linked — is not ours
-    if base_dir.is_symlink():
+    if layer.is_link_or_junction(base_dir):
         return True
     if not base_dir.is_dir():
         return base_dir.exists()  # a plain file there is the user's too, not a free slot
-    return any(p.is_symlink() or not p.is_file() or (p.suffix != ".tmp" and p.name not in _OS_DEBRIS)
+    return any(layer.is_link_or_junction(p) or not p.is_file() or (p.suffix != ".tmp" and p.name not in _OS_DEBRIS)
                for p in base_dir.iterdir())
 
 

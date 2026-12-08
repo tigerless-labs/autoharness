@@ -22,6 +22,7 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 
 from autoharness import config
 from autoharness.lib import intent_queue, layer, validate
@@ -41,6 +42,9 @@ TOOL_SCHEMA = {
         "name": {"type": "string", "description": "skill symbol name; for suggest, the exact read-only owner label"},
         "level": {"type": "string", "enum": list(layer.LAYERS),
                   "description": "create only; defaults to project, global has a high bar"},
+        "project_dir": {"type": "string",
+                        "description": "Codex interactive calls: absolute existing project working directory; "
+                                       "required unless the host pinned a project root. Never overrides a pinned root."},
         "body": {"type": "string", "description": "create/update: full SKILL.md text"},
         "old_string": {"type": "string", "description": "patch: text to replace (must match the live copy uniquely)"},
         "new_string": {"type": "string", "description": "patch: replacement text"},
@@ -94,7 +98,7 @@ def _schema_errors(params):
 
     # a non-string here would pass every `is not None` check below and crash the drain later
     mistyped = [("schema", f"{key} must be a string")
-                for key in ("body", "old_string", "new_string", "path", "level", "absorbed_into")
+                for key in ("body", "old_string", "new_string", "path", "level", "absorbed_into", "project_dir")
                 if params.get(key) is not None and not isinstance(params[key], str)]
     if mistyped:
         return errors + mistyped
@@ -195,6 +199,16 @@ def _intent(params):
 
 def stage(params, *, run_id, root=None):
     errors = _schema_errors(params)
+    if not errors and config.RUNTIME == "codex" and root is None:
+        directory = params.get("project_dir")
+        if run_id != config.INTERACTIVE_RUN_ID:
+            errors.append(("schema", "Codex background runs require a host-pinned project root"))
+        elif (not _nonempty(params, "project_dir") or "\x00" in directory
+                or not Path(directory).is_absolute() or not Path(directory).is_dir()):
+            errors.append(("schema", "project_dir must be an absolute existing project directory for Codex"))
+        else:
+            # MCP starts in the plugin package; hook queues belong to the caller's project.
+            root = layer._main_worktree_root(directory) / (os.environ.get("AUTOHARNESS_PROJECT_DIR") or ".agents")
     if not errors:
         errors += _content_errors(params)
     if errors:

@@ -19,6 +19,7 @@ A reflector/curator child session skips all of this: spawn pins the parent's res
 import hashlib
 import os
 import re
+import stat
 import subprocess
 from functools import cache
 from pathlib import Path
@@ -39,6 +40,21 @@ _SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 def _check_layer(layer):
     if layer not in LAYERS:
         raise ValueError(f"unknown layer: {layer!r} (expected one of {LAYERS})")
+
+
+def is_link_or_junction(path):
+    """Treat Windows junctions like symlinks at filesystem trust boundaries."""
+    if path.is_symlink():
+        return True
+    is_junction = getattr(path, "is_junction", None)
+    if is_junction is not None:
+        return is_junction()
+    if os.name == "nt":  # Python 3.11 has no Path.is_junction().
+        try:
+            return bool(path.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        except OSError:
+            return False
+    return False
 
 
 # a name becomes a directory or file, and atomic writes add `.<8 chars>.tmp` to it: stay well inside
@@ -85,12 +101,11 @@ def _main_worktree_root_resolved(cwd):
 
 
 def _owner_of_config_dir(path):
-    """Left as-is: a path outside any `.claude`, one under the home `.claude` (its owner's `.claude` is
-    the global layer, so mapping would merge the two layers), and a separate repo checked out inside
-    a `.claude` (a nested project keeps its own root)."""
-    if ".claude" not in path.parts:
+    """Map paths inside host skill/config dirs back to their owning project."""
+    config_name = next((name for name in (".claude", ".agents") if name in path.parts), None)
+    if config_name is None:
         return path
-    config = Path(*path.parts[:path.parts.index(".claude") + 1])
+    config = Path(*path.parts[:path.parts.index(config_name) + 1])
     if config.parent == Path.home().resolve():
         return path
     proc = subprocess.run(

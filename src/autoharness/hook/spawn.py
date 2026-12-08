@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -59,7 +60,7 @@ def _safe_body_path(lyr, symbol, root):
         body.relative_to(skills)
     except ValueError:
         return None, "unsafe skill directory name"
-    if body.parent.is_symlink() or body.is_symlink():
+    if layer.is_link_or_junction(body.parent) or layer.is_link_or_junction(body):
         try:
             escaped = not body.resolve(strict=False).is_relative_to(skills.resolve(strict=False))
         except OSError:
@@ -216,8 +217,53 @@ def build_command(*, agent, claude_bin, model=None):
             *_model_args(model), *isolation_args()]
 
 
+def _codex_isolation_args():
+    if not config.CHILD_ISOLATION:
+        return []
+    codex_home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser()
+    try:
+        settings = tomllib.loads((codex_home / "config.toml").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        settings = {}
+    servers = set(settings.get("mcp_servers", {})) - {"autoharness_stage_skill"}
+    namespace = config.REFLECTOR_AGENT.split(":", 1)[0]
+    plugins = {"_default"} | {
+        name for name in settings.get("plugins", {}) if name.split("@", 1)[0] != namespace
+    }
+    args = []
+    for section, names in (("mcp_servers", servers), ("plugins", plugins)):
+        if names:
+            # Keep model/auth settings and quote integration names, which may contain dots.
+            entries = ", ".join(f"{json.dumps(name)} = {{enabled = false}}" for name in sorted(names))
+            if section == "plugins":
+                staging = ('{mcp_servers = {autoharness_stage_skill = {tools = '
+                           '{stage_skill = {approval_mode = "approve"}}}}}')
+                for name in sorted(settings.get("plugins", {})):
+                    if name.split("@", 1)[0] == namespace:
+                        entries += f", {json.dumps(name)} = {staging}"
+            args.extend(["-c", f"{section} = {{{entries}}}"])
+    return args
+
+
+def build_codex_command(*, codex_bin=None, model=None):
+    return [codex_bin or config.CODEX_BIN, "exec", "--ephemeral", "--skip-git-repo-check",
+            "--sandbox", "read-only",
+            "-c", 'approval_policy="never"', *_codex_isolation_args(), *_model_args(model), "-"]
+
+
+def build_codex_prompt(agent, bundle):
+    name = str(agent or "reflector").rsplit(":", 1)[-1]
+    path = config.PLUGIN_ROOT / "agents" / f"{name}.md"
+    instructions = path.read_text(encoding="utf-8")
+    if instructions.startswith("---\n") and "\n---\n" in instructions[4:]:
+        instructions = instructions.split("\n---\n", 1)[1]
+    return instructions.strip() + "\n\n" + bundle
+
+
 def child_env(run_id, root, *, base_env=None):
     env = dict(os.environ if base_env is None else base_env)
+    if config.RUNTIME == "codex":
+        env.setdefault("AUTOHARNESS_RUNTIME", "codex")
     env[config.CHILD_SESSION_ENV] = "1"
     env[config.RUN_ID_ENV] = run_id
     env[config.PROJECT_ROOT_ENV] = str(root)
@@ -304,7 +350,8 @@ def run(window_text, run_id, *, roots, repo_name=None, agent=None, claude_bin=No
     spec = (spec_path or config.FORMAT_SPEC).read_text(encoding="utf-8")
 
     carrier = carrier or config.REFLECTOR_CARRIER
-    forked = carrier == "fork" and bool(session_id)
+    is_codex = config.RUNTIME == "codex"
+    forked = not is_codex and carrier == "fork" and bool(session_id)
     if forked:  # no session to fork -> bundle chain (fail-safe)
         argv = build_fork_command(
             session_id=session_id,
@@ -315,15 +362,21 @@ def run(window_text, run_id, *, roots, repo_name=None, agent=None, claude_bin=No
             reflector_index(roots, transcript_path=transcript_path), spec
         )  # -p reads the prompt from stdin
     else:
-        argv = build_command(agent=agent or config.REFLECTOR_AGENT,
-                             claude_bin=claude_bin or config.CLAUDE_BIN,
-                             model=config.REFLECTOR_MODEL)
-        payload = build_bundle(
+        agent_name = agent or config.REFLECTOR_AGENT
+        bundle = build_bundle(
             window_text,
             reflector_index(roots, transcript_path=transcript_path),
             spec,
             digest=digest,
         )
+        if is_codex:
+            argv = build_codex_command(model=config.REFLECTOR_MODEL)
+            payload = build_codex_prompt(agent_name, bundle)
+        else:
+            argv = build_command(agent=agent_name,
+                                 claude_bin=claude_bin or config.CLAUDE_BIN,
+                                 model=config.REFLECTOR_MODEL)
+            payload = bundle
 
     env = child_env(run_id, proot)
     # the live lock marks the run as having a spawn parent: between here and the own drain below,
@@ -366,9 +419,14 @@ def run_curator(run_id, *, roots, repo_name=None, agent=None, claude_bin=None,
     spec = (spec_path or config.FORMAT_SPEC).read_text(encoding="utf-8")
     bundle = build_curator_bundle(description_index(roots, agent_only=True), spec)
 
-    argv = build_command(agent=agent or config.CURATOR_AGENT,
-                         claude_bin=claude_bin or config.CLAUDE_BIN,
-                         model=config.CURATOR_MODEL)
+    agent_name = agent or config.CURATOR_AGENT
+    if config.RUNTIME == "codex":
+        argv = build_codex_command(model=config.CURATOR_MODEL)
+        bundle = build_codex_prompt(agent_name, bundle)
+    else:
+        argv = build_command(agent=agent_name,
+                             claude_bin=claude_bin or config.CLAUDE_BIN,
+                             model=config.CURATOR_MODEL)
     env = child_env(run_id, roots.get(layer.PROJECT))
     with intent_queue.live_lock(run_id, roots.get(layer.PROJECT)):  # same liveness marker as reflection
         proc = _invoke_spawn(_launcher(spawn_fn, roots.get(layer.PROJECT)),

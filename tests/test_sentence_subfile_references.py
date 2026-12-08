@@ -1,4 +1,5 @@
 """Punctuation must not turn a usable carried script into a missing path."""
+import os
 import subprocess
 
 import pytest
@@ -23,11 +24,15 @@ def test_sentence_reference_lands_and_script_remains_usable(tmp_path, pointer):
     verdicts = promoter.drain("sentence", roots=roots)
     assert verdicts[0]["ok"], verdicts
     script = skill_store.skill_path("project", "run", tmp_path).parent / "scripts/run.sh"
+    if os.name == "nt":
+        assert script.read_text(encoding="utf-8") == SCRIPT
+        return  # Windows does not ship a POSIX shell; the remaining checks cover the carried path.
     result = subprocess.run(["/bin/sh", str(script)], capture_output=True, text=True,
                             encoding="utf-8", timeout=5, check=True)
     assert result.stdout == "ok\n"
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows normalizes trailing-dot filenames")
 def test_a_real_legacy_trailing_period_filename_remains_referenced(tmp_path):
     roots = {"project": tmp_path, "global": tmp_path / "unused"}
     skill_store.write_body("project", "run", BODY.format(pointer="`scripts/run.sh.`"), tmp_path)
@@ -99,6 +104,7 @@ def test_staged_removal_requires_patching_out_sentence_pointer(tmp_path, pointer
     assert not script.exists()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows normalizes trailing-dot filenames")
 @pytest.mark.parametrize("pointer", ["scripts/run.sh.", "`scripts/run.sh.`", "scripts/run.sh.bak"])
 def test_removal_respects_exact_other_filename(tmp_path, pointer):
     roots = {"project": tmp_path, "global": tmp_path / "unused"}
@@ -118,6 +124,7 @@ def test_removal_respects_exact_other_filename(tmp_path, pointer):
     assert (directory / "run.sh.bak").exists()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows normalizes trailing-dot filenames")
 def test_removal_blocks_referenced_legacy_period_filename(tmp_path):
     roots = {"project": tmp_path, "global": tmp_path / "unused"}
     skill_store.write_body("project", "run", BODY.format(pointer="`scripts/run.sh.`"), tmp_path)

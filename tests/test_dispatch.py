@@ -352,7 +352,7 @@ def test_child_dispatch_allows_listed_body_read_but_denies_outside_write_and_bas
         "---\nname: listed\ndescription: Use when listed.\n---\nRule.\n",
         roots["project"],
     )
-    assert str(body) in spawn.description_index(roots)
+    assert json.dumps(str(body))[1:-1] in spawn.description_index(roots)
 
     read = dispatch.dispatch({
         "hook_event_name": "PreToolUse", "tool_name": "Read",
@@ -411,6 +411,14 @@ def test_stop_with_empty_interactive_queue_writes_no_run_account(tmp_path, monke
     state = layer.state_dir("project", roots["project"])
     assert not (state / "last_run.json").exists()
     assert not list((state / "runs").glob("*.json")) if (state / "runs").exists() else True
+
+
+def test_codex_child_allows_only_read_only_shell_and_stage_tool(monkeypatch):
+    monkeypatch.setattr(dispatch.config, "RUNTIME", "codex")
+    assert dispatch._child_tool_allowed("Bash")
+    assert dispatch._child_tool_allowed("mcp__autoharness_stage_skill__stage_skill")
+    assert not dispatch._child_tool_allowed("apply_patch")
+    assert not dispatch._child_tool_allowed("mcp__other__write_file")
 
 
 def _run_under_old_python(tmp_path, version=(3, 9, 6, "final", 0)):

@@ -11,11 +11,10 @@ faster than one that doesn't.
 
 ## Requirements
 
-- **Python 3.11 or newer**, available as `python3` on your `PATH`. The hooks resolve that
-  bare name, so an older interpreter earlier on your `PATH` turns every hook off for the
-  session.
-- **Linux or macOS.** CI runs on `ubuntu-latest` and the README advertises those two
-  platforms; the suite is not green on Windows.
+- **Python 3.11 or newer.** Use `python3` on Linux/macOS; Codex hooks on Windows use `py -3`
+  (or `python` if the launcher is unavailable). The Codex MCP server requires `python` on `PATH`.
+- **Linux, macOS, or Windows.** Offline tests run on Ubuntu and Windows CI; Claude Code's live
+  host integration remains Linux/macOS-only.
 - **No runtime dependencies.** autoharness is standard library only, and it should stay
   that way — a dependency here runs inside someone else's session on every hook event.
   `pytest` and `ruff` are dev-only and aren't declared anywhere, so install them yourself.
@@ -25,19 +24,26 @@ faster than one that doesn't.
 ```sh
 git clone https://github.com/tigerless-labs/autoharness
 cd autoharness
+# Linux/macOS
 python3 --version                  # must be 3.11+
 python3 -m pip install pytest ruff
+# Windows PowerShell
+py -3 --version                    # must be 3.11+
+py -3 -m pip install pytest ruff
 ```
 
 Then the two commands CI runs:
 
 ```sh
+# Linux/macOS
 python3 -m pytest -m "not live" -q
+# Windows PowerShell
+py -3 -m pytest -m "not live" -q
 ruff check .
 ```
 
-The offline run needs no model account, no API key and no Claude Code install — the tests
-build their state in temporary directories and never touch your real `~/.claude`. The
+The offline run needs no model account, no API key, and no host CLI install — the tests
+build their state in temporary directories and never touch your real skills roots. The
 `live` marker is for the few tests that drive an actual host through `tests/test_e2e_live.py`;
 it is excluded everywhere, because a live host can't run in CI. If you add a test that
 needs one, mark it `@pytest.mark.live` so it stays out of the offline run.
@@ -57,7 +63,8 @@ enforced.
 | `src/autoharness/stage_skill/` | The MCP server the reflector calls to stage a proposal. |
 | `agents/` | The reflector and curator prompts — plain markdown, but they are where the judgment about merge/patch/drop actually lives. |
 | `skills/learn/SKILL.md` | The `/learn` entry point. |
-| `hooks/hooks.json` | Which hook runs on which host event. |
+| `hooks/hooks.json`, `hooks/codex-hooks.json` | Claude Code and Codex hook registrations. |
+| `.codex-plugin/` | Codex plugin manifest and MCP server configuration. |
 | `docs/` | ADRs in `docs/adr/` for decisions that outlive a PR, the pipeline diagram in `docs/assets/`, the demo script. |
 | `tests/` | One file per module: `lib/x.py` is covered by `tests/test_x.py`. |
 | `tools/check_doc_links.py` | Dangling markdown link checker. `python3 tools/check_doc_links.py docs` checks the docs tree, `--selftest` checks the checker. |

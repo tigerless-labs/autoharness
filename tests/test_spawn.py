@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tarfile
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -102,6 +103,51 @@ def test_build_command_carries_explicit_model_as_one_argument():
     assert cmd[cmd.index("--model") + 1] == "provider/model with spaces"
 
 
+def test_codex_command_is_ephemeral_and_read_only():
+    cmd = spawn.build_codex_command(codex_bin="codex", model="gpt-codex")
+    assert cmd[:2] == ["codex", "exec"]
+    assert "--ephemeral" in cmd
+    assert "--skip-git-repo-check" in cmd
+    assert cmd[cmd.index("--sandbox") + 1] == "read-only"
+    assert cmd[cmd.index("-c") + 1] == 'approval_policy="never"'
+    assert cmd[cmd.index("--model") + 1] == "gpt-codex"
+    assert cmd[-1] == "-"
+
+
+def test_codex_child_isolation_disables_unrelated_integrations_without_changing_settings(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CHILD_ISOLATION", True)
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    path = tmp_path / "config.toml"
+    settings = ('[mcp_servers."unrelated.docs"]\nurl = "https://example.invalid/mcp"\n'
+                '[mcp_servers.autoharness_stage_skill]\ncommand = "python"\n'
+                '[plugins."autoharness@fixture"]\nenabled = true\n'
+                '[plugins."other.plugin@fixture"]\nenabled = true\n')
+    path.write_text(settings, encoding="utf-8")
+
+    command = spawn.build_codex_command(codex_bin="codex")
+    overrides = {}
+    for i, value in enumerate(command):
+        if value == "-c":
+            overrides.update(tomllib.loads(command[i + 1]))
+
+    assert overrides["mcp_servers"] == {"unrelated.docs": {"enabled": False}}
+    assert overrides["plugins"] == {
+        "_default": {"enabled": False}, "other.plugin@fixture": {"enabled": False},
+        "autoharness@fixture": {"mcp_servers": {"autoharness_stage_skill": {
+            "tools": {"stage_skill": {"approval_mode": "approve"}},
+        }}},
+    }
+    assert "model_providers" not in overrides
+    assert path.read_text(encoding="utf-8") == settings
+
+
+def test_codex_prompt_embeds_agent_instructions_without_claude_frontmatter():
+    prompt = spawn.build_codex_prompt("autoharness:reflector", "BUNDLE_MARK")
+    assert "BUNDLE_MARK" in prompt
+    assert "## Emitting intents" in prompt
+    assert "tools: Read, Grep" not in prompt
+
+
 def test_child_env_sets_guard_and_coords_without_polluting():
     base = {"PATH": "/x"}
     env = spawn.child_env("run-1", Path("/repo"), base_env=base)
@@ -110,6 +156,25 @@ def test_child_env_sets_guard_and_coords_without_polluting():
     assert env[config.PROJECT_ROOT_ENV] == str(Path("/repo"))
     assert env["PATH"] == "/x"
     assert base == {"PATH": "/x"}  # input dict untouched (no parent pollution)
+
+
+def test_codex_runtime_uses_ephemeral_read_only_exec_and_injected_instructions(tmp_path, monkeypatch):
+    monkeypatch.setattr(spawn.config, "RUNTIME", "codex")
+    monkeypatch.setattr(spawn.config, "CODEX_BIN", "codex")
+    seen = {}
+
+    def fake_spawn(argv, env, payload):
+        seen.update(argv=argv, env=env, payload=payload)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    spawn.run("WINDOW_MARK", "codex-run", roots=_roots(tmp_path), spawn_fn=fake_spawn)
+
+    assert seen["argv"][:2] == ["codex", "exec"]
+    assert "--sandbox" in seen["argv"] and "read-only" in seen["argv"]
+    assert seen["argv"][-1] == "-"
+    assert seen["env"]["AUTOHARNESS_RUNTIME"] == "codex"
+    assert "You run once after an episode ends" in seen["payload"]
+    assert "WINDOW_MARK" in seen["payload"]
 
 
 # --- U4 run orchestration + system (fake reflector) ---
@@ -606,7 +671,8 @@ def test_either_switch_adds_body_paths_to_all_child_inputs(tmp_path, monkeypatch
         spawn.build_curator_bundle(curator_index, "SPEC"),
     )
     assert all(spawn.BODY_PATH_INSTRUCTION in payload for payload in payloads)
-    assert all(str(body) in payload for payload in payloads)
+    escaped_path = json.dumps(str(body))[1:-1]
+    assert all(escaped_path in payload for payload in payloads)
 
 
 def test_description_index_names_absolute_readable_store_paths_outside_cwd(tmp_path, monkeypatch):
@@ -696,6 +762,7 @@ def test_path_index_never_lists_a_symlinked_body_outside_the_store(tmp_path, mon
     assert str(outside.resolve()) not in spawn.description_index(roots)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows does not permit newline characters in filenames")
 def test_path_index_json_records_prevent_name_description_and_path_injection(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "INDEX_BODY_PATHS", True)
     roots = _roots(tmp_path)

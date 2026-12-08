@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "command": "PYTHONPATH=\"${PLUGIN_ROOT}/src\" AUTOHARNESS_RUNTIME=codex python3 -m autoharness.hook.codex_dispatch", "commandWindows": "powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"${PLUGIN_ROOT}\\hooks\\codex-dispatch.ps1\"" } ] }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "PYTHONPATH=\"${PLUGIN_ROOT}/src\" AUTOHARNESS_RUNTIME=codex python3 -m autoharness.hook.codex_dispatch", "commandWindows": "powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"${PLUGIN_ROOT}\\hooks\\codex-dispatch.ps1\"" } ] }
+    ],
+    "PreToolUse": [
+      { "hooks": [ { "type": "command", "command": "PYTHONPATH=\"${PLUGIN_ROOT}/src\" AUTOHARNESS_RUNTIME=codex python3 -m autoharness.hook.codex_dispatch", "commandWindows": "powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"${PLUGIN_ROOT}\\hooks\\codex-dispatch.ps1\"" } ] }
+    ],
+    "SessionEnd": [
+      { "hooks": [ { "type": "command", "command": "PYTHONPATH=\"${PLUGIN_ROOT}/src\" AUTOHARNESS_RUNTIME=codex python3 -m autoharness.hook.codex_dispatch", "commandWindows": "powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"${PLUGIN_ROOT}\\hooks\\codex-dispatch.ps1\"" } ] }
+    ]
+  }
+}

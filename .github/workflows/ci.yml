@@ -17,10 +17,18 @@ jobs:
       - run: ruff check .
 
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        python-version: ["3.11", "3.12"]  # 3.11 is the floor the README advertises
+        include:
+          - os: ubuntu-latest
+            python-version: "3.11"
+          - os: ubuntu-latest
+            python-version: "3.12"
+          - os: windows-latest
+            python-version: "3.11"
+          - os: windows-latest
+            python-version: "3.12"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,4 +51,4 @@ jobs:
           # their own: pytest exits 2 for an import error in a test module and 4
           # for an unparseable conftest, so neither was silently passing. An
           # empty collection is not a state this suite is meant to be in.
-          python3 -m pytest -m "not live" -q
+          python -m pytest -m "not live" -q

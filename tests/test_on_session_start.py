@@ -120,13 +120,13 @@ def test_child_body_path_switches_do_not_change_session_start_recall(tmp_path, m
     assert on_session_start.recall_index(roots) == baseline
 
 
-def test_index_lists_a_skill_once_when_both_layers_share_one_folder(tmp_path):
+def test_index_lists_a_skill_once_when_both_layers_share_one_folder(tmp_path, dir_link):
     home = tmp_path / "home"
     claude_dir = home / ".claude"
     claude_dir.mkdir(parents=True)
     real_skills = tmp_path / "elsewhere" / "skills"
     real_skills.mkdir(parents=True)
-    (claude_dir / "skills").symlink_to(real_skills)
+    dir_link(claude_dir / "skills", real_skills)
     roots = {"global": claude_dir, "project": claude_dir}
     _seed_desc(roots, "only-once", "use when once", lvl="global")
     ctx = on_session_start.recall_index(roots, cwd=str(home))
@@ -134,7 +134,7 @@ def test_index_lists_a_skill_once_when_both_layers_share_one_folder(tmp_path):
     assert "outside this checkout" not in ctx
 
 
-def test_index_lists_a_skill_once_when_both_layers_symlink_it(tmp_path):
+def test_index_lists_a_skill_once_when_both_layers_symlink_it(tmp_path, dir_link):
     staging = tmp_path / "staging" / ".claude"
     staging.mkdir(parents=True)
     _seed_desc({"global": staging}, "shared", "use when shared", lvl="global")
@@ -144,7 +144,7 @@ def test_index_lists_a_skill_once_when_both_layers_symlink_it(tmp_path):
     roots = {"global": tmp_path / "home" / ".claude", "project": tmp_path / "repo" / ".claude"}
     for claude_dir in roots.values():
         (claude_dir / "skills").mkdir(parents=True)
-        (claude_dir / "skills" / "shared").symlink_to(target)
+        dir_link(claude_dir / "skills" / "shared", target)
     ctx = on_session_start.recall_index(roots, cwd=str(tmp_path / "repo"))
     assert ctx.count("- shared") == 1
 
@@ -515,7 +515,7 @@ def test_index_points_worktree_session_at_remapped_project_skills(tmp_path):
     worktree.mkdir()
     ctx = on_session_start.on_session_start({"cwd": str(worktree)}, roots=roots)["context"]
     skills = layer.skills_dir("project", roots["project"]).resolve()
-    assert f"Read {skills}/<name>/SKILL.md" in ctx
+    assert f"open {skills}/<name>/SKILL.md directly when one matches" in ctx
 
 
 def test_index_no_read_hint_when_session_runs_inside_the_project(tmp_path):
