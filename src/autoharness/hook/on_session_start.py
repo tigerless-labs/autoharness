@@ -92,7 +92,7 @@ def recall_index(roots, cwd=None):
                 continue  # handwritten skills are outside the managed pool
             try:
                 managed = sidecar.is_agent_created(lyr, name, root)
-            except (OSError, UnicodeError, ValueError, TypeError, AttributeError):
+            except sidecar.UNREADABLE_ERRORS:
                 log.warning("skipping skill with unreadable sidecar: %s", path.parent)
                 continue
             if not managed:
@@ -178,7 +178,7 @@ def _members(lyr, root):
             if not sidecar.is_agent_created(lyr, name, root):
                 continue
             s = sidecar.read(lyr, name, root)
-        except (OSError, UnicodeError, ValueError, TypeError, AttributeError):
+        except sidecar.UNREADABLE_ERRORS:
             log.warning("skipping skill with unreadable sidecar: %s", path.parent)
             continue
         values = {key: s.get(key, 0) for key in ("use", "view", "anchor")}
