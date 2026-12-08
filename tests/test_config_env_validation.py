@@ -131,3 +131,50 @@ def test_invalid_min_flush_falls_back_to_one():
                    for item in caught)
     finally:
         importlib.reload(cfg)
+
+
+def _curator_launches(tmp_path, raw, stops):
+    import importlib
+
+    from autoharness import config as cfg
+    from autoharness.hook import dispatch
+    from autoharness.lib import layer
+    roots = {layer.GLOBAL: tmp_path / "g", layer.PROJECT: tmp_path / "p"}
+    fired = []
+    try:
+        with patch.dict(os.environ, {"AUTOHARNESS_CONSOLIDATE_EVERY_N": raw}):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                importlib.reload(cfg)
+            for _ in range(stops):
+                verdict = dispatch.dispatch({"hook_event_name": "Stop", "session_id": "s1"},
+                                            roots=roots, reflect=lambda *a: None,
+                                            consolidate=lambda run_id, r: fired.append(run_id))
+                assert "error" not in verdict
+        return cfg.CONSOLIDATE_EVERY_N, fired, [str(item.message) for item in caught]
+    finally:
+        importlib.reload(cfg)
+
+
+def test_negative_consolidate_cadence_does_not_curate_every_turn(tmp_path, monkeypatch):
+    monkeypatch.delenv("AUTOHARNESS_CHILD_SESSION", raising=False)
+    value, fired, messages = _curator_launches(tmp_path, "-1", 3)
+    assert value == 250
+    assert fired == []
+    assert any("AUTOHARNESS_CONSOLIDATE_EVERY_N=-1 is below the minimum 0" in m for m in messages)
+
+
+def test_zero_consolidate_cadence_still_disables_the_curator(tmp_path, monkeypatch):
+    monkeypatch.delenv("AUTOHARNESS_CHILD_SESSION", raising=False)
+    value, fired, messages = _curator_launches(tmp_path, "0", 6)
+    assert value == 0
+    assert fired == []
+    assert messages == []
+
+
+def test_positive_consolidate_cadence_launches_every_nth_stop(tmp_path, monkeypatch):
+    monkeypatch.delenv("AUTOHARNESS_CHILD_SESSION", raising=False)
+    value, fired, messages = _curator_launches(tmp_path, "2", 6)
+    assert value == 2
+    assert fired == ["s1-c2", "s1-c4", "s1-c6"]
+    assert messages == []
