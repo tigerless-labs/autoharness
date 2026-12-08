@@ -265,7 +265,7 @@ def _skill_ptr_findings(body, roots, exempt_names):
         name = body[start:end]
         if not _SKILL_NAME.fullmatch(name):
             continue
-        text = body[max(0, start - cue_room):start - 1]
+        text = body[max(0, start - cue_room):start].rstrip("`")
         if not _SKILL_CUE.search(text) and not _archived_name(name, roots):
             continue
         if name in exempt_names:
