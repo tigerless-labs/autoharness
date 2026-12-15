@@ -297,6 +297,8 @@ def _account(run_id, intents, verdicts, proot):
     for intent, verdict in zip(intents, verdicts, strict=True):
         row = {"action": verdict.get("action"), "name": intent.get("name"), "ok": verdict["ok"],
                "findings": [f[0] for f in verdict.get("findings", [])],
+               # what failed, index-aligned with findings; redacted like every other egress
+               "messages": [redact.redact(str(f[1])) for f in verdict.get("findings", [])],
                "notes": verdict.get("notes", [])}
         if intent.get("action") == "suggest" and verdict["ok"]:
             row["suggestion"] = redact.redact(str(intent.get("reason") or ""))
