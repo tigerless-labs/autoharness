@@ -59,3 +59,35 @@ def test_no_prefix_writes_nothing(repo):
 def test_outside_a_repository_writes_nothing(tmp_path):
     (tmp_path / "skills").mkdir()
     assert git_exclude.ensure(tmp_path / "skills", "ah-") is None
+
+
+def test_undecodable_exclude_file_is_swallowed(repo):
+    _land(repo, "ah-a")
+    exclude = repo / ".git" / "info" / "exclude"
+    exclude.write_bytes(b"# r\xe9sum\xe9 drafts\n")
+    assert git_exclude.ensure(repo / ".agents" / "skills", "ah-") is None
+    assert exclude.read_bytes() == b"# r\xe9sum\xe9 drafts\n"
+
+
+def test_unreadable_exclude_file_is_swallowed(repo, monkeypatch):
+    _land(repo, "ah-a")
+
+    def refuse(*args, **kwargs):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(type(repo / ".git" / "info" / "exclude"), "read_text", refuse)
+    assert git_exclude.ensure(repo / ".agents" / "skills", "ah-") is None
+
+
+def test_unwritable_exclude_file_is_swallowed(repo, monkeypatch):
+    _land(repo, "ah-a")
+    path_type = type(repo / ".git" / "info" / "exclude")
+    real_open = path_type.open
+
+    def refuse_append(self, mode="r", *args, **kwargs):
+        if "a" in mode:
+            raise PermissionError(13, "Permission denied")
+        return real_open(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(path_type, "open", refuse_append)
+    assert git_exclude.ensure(repo / ".agents" / "skills", "ah-") is None
