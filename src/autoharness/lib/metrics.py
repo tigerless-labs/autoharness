@@ -26,8 +26,18 @@ def _live_symbols(lyr, root):
     skills = layer.skills_dir(lyr, root)
     if not skills.exists():
         return []
-    return [p.parent.name for p in skills.glob(f"*/{skill_store.SKILL_FILE}")
-            if sidecar.is_agent_created(lyr, p.parent.name, root)]
+    names = []
+    for path in skills.glob(f"*/{skill_store.SKILL_FILE}"):
+        try:
+            layer._check_name(path.parent.name)
+        except ValueError:
+            continue
+        if not sidecar.is_agent_created_safe(lyr, path.parent.name, root):
+            continue
+        card = sidecar.read(lyr, path.parent.name, root)
+        if all(type(card.get(key, 0)) is int for key in ("use", "view", "patch", "reused_gen")):
+            names.append(path.parent.name)
+    return names
 
 
 def _archived_symbols(lyr, root):
