@@ -338,6 +338,20 @@ def test_quoted_key_rule_keeps_short_values_and_prose():
     assert redact.redact(raw) == raw
 
 
+def test_assignment_values_with_punctuation_are_redacted():
+    # Real values carry punctuation the old class rejected (! $ % & * ? = @ # ^ ~). The class stopped the
+    # rule before the value began, so the whole assignment passed through raw.
+    for value in (
+        "Tr0ub4dor&3xyz",
+        "Pa$$w0rd!1234567890",
+        "x9!kq2#Lm7&Rp4@Zt",
+        "hunter2*hunter2?ok",
+    ):
+        for raw in ("DB_PASSWORD=" + value, '{"password": "' + value + '"}'):
+            out = redact.redact(raw)
+            assert value not in out, f"leaked in {raw!r}: {out!r}"
+            assert redact.secret_hits(raw) == ["api_key_assignment"]
+
 def test_an_assignment_inside_a_quoted_value_keeps_its_value_redacted():
     # the quoted-key form matched token -> "client_secret" first; the inner assignment holding the value
     # overlaps that match and must still be found and merged into the span
