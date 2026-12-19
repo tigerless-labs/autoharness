@@ -60,7 +60,7 @@ def _deaths(lyr, root, names):
 
 def _funnel(lyr, root):
     runs = layer.state_dir(lyr, root) / "runs"
-    proposed = landed = 0
+    proposed = landed = suggested = 0
     families = {}
     if runs.exists():
         for path in runs.glob("*.json"):
@@ -74,7 +74,9 @@ def _funnel(lyr, root):
                 if not isinstance(v, dict):
                     continue
                 proposed += 1
-                if v.get("ok"):
+                if v.get("ok") and v.get("action") == "suggest":
+                    suggested += 1
+                elif v.get("ok"):
                     landed += 1
                 findings = v.get("findings", [])
                 if not isinstance(findings, list):
@@ -83,7 +85,8 @@ def _funnel(lyr, root):
                     if not isinstance(family, str):
                         continue
                     families[family] = families.get(family, 0) + 1
-    return {"proposed": proposed, "landed": landed, "rejected": proposed - landed}, families
+    return {"proposed": proposed, "landed": landed, "suggested": suggested,
+            "rejected": proposed - landed - suggested}, families
 
 
 def _category(lyr, name, root):
