@@ -6,7 +6,8 @@ hardcoded magic numbers: the knobs are placeholders under calibration.
 """
 import json
 
-from autoharness.lib import layer, ledger, metrics, sidecar, skill_store
+from autoharness.hook import promoter
+from autoharness.lib import intent_queue, layer, ledger, metrics, sidecar, skill_store
 
 
 def _roots(tmp_path):
@@ -67,9 +68,26 @@ def test_funnel_and_reuse_signals(tmp_path):
         {"ok": True, "findings": []}, {"ok": False, "findings": ["altitude"]},
         {"ok": False, "findings": ["trigger"]}]}))
     m = metrics.collect(roots)["project"]
-    assert m["funnel"] == {"proposed": 3, "landed": 1, "rejected": 2}
+    assert m["funnel"] == {"proposed": 3, "landed": 1, "suggested": 0, "rejected": 2}
     assert m["reject_families"]["altitude"] == 1 and m["reject_families"]["trigger"] == 1
     assert m["reuse_after_patch"] == 1 / 2  # one of two patched symbols was re-used since
+
+
+def test_funnel_keeps_read_only_suggestions_separate_from_landings(tmp_path):
+    roots = _roots(tmp_path)
+    root = roots["project"]
+    suggestion = {"action": "suggest", "name": "plugin:format@market",
+                  "reason": "Use ISO dates", "evidence": "repeated correction"}
+    intent_queue.append("review", suggestion, root)
+    intent_queue.append("review", {**suggestion, "body": "not a suggestion"}, root)
+    promoter.drain("review", roots=roots)
+
+    last = json.loads((layer.state_dir("project", root) / "last_run.json").read_text(encoding="utf-8"))
+    funnel = metrics.collect(roots)["project"]["funnel"]
+    assert funnel["proposed"] == 2
+    assert funnel["landed"] == last["landed"] == 0
+    assert funnel["suggested"] == last["suggested"] == 1
+    assert funnel["rejected"] == last["rejected"] == 1
 
 
 def test_empty_library_is_safe_and_zeroed(tmp_path):
