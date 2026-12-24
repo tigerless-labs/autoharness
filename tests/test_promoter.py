@@ -327,6 +327,32 @@ def test_drain_recovers_a_dead_run_leftovers(tmp_path):
     assert run["verdicts"][0]["ok"]  # the dead run's verdict reached the account too
 
 
+def test_run_account_keeps_each_finding_message(tmp_path):
+    # #329: the run record kept only the family ("structure"), which covers about ten causes
+    roots = _roots(tmp_path)
+    proot = roots["project"]
+    body = GOOD_BODY.replace("name: foo", "name: other")
+    intent_queue.append("run-msg", _create(body=body), proot)
+    verdicts = promoter.drain("run-msg", roots=roots)
+    assert not verdicts[0]["ok"]
+    row = json.loads((layer.state_dir("project", proot) / "runs" / "run-msg.json").read_text())["verdicts"][0]
+    assert row["findings"] == [f[0] for f in verdicts[0]["findings"]]  # existing readers unchanged
+    assert row["messages"] == [f[1] for f in verdicts[0]["findings"]]
+    assert "frontmatter name 'other' must equal the skill name 'foo'" in row["messages"]
+
+
+def test_run_account_redacts_finding_messages(tmp_path):
+    roots = _roots(tmp_path)
+    proot = roots["project"]
+    secret = "sk-ant-api03-" + "A" * 40
+    record = promoter._account("run-red", [{"action": "create", "name": "foo"}],
+                               [{"ok": False, "action": "create", "findings": [("crash", f"boom {secret}")]}],
+                               proot)
+    assert record["verdicts"][0]["findings"] == ["crash"]
+    assert secret not in json.dumps(record)
+    assert record["verdicts"][0]["messages"][0].startswith("boom ")
+
+
 def test_live_child_append_during_foreign_drain_is_not_lost(tmp_path, monkeypatch):
     # review repro on #195: the main session's Stop drain adopts a reflector child's queue while
     # the child is still staging; an intent appended after the drain read the file was unlinked
