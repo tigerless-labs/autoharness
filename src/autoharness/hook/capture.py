@@ -119,6 +119,25 @@ def _digest_record(line, max_chars):
     return role, text
 
 
+def _lines_backward(path, end, chunk=1 << 20):
+    """Yield the lines of path[:end] newest first, reading only as far back as the caller iterates."""
+    with open(path, "rb") as f:
+        pos = min(end, Path(path).stat().st_size)
+        parts = []  # pieces of a record whose start is not read yet, newest first
+        while pos > 0:
+            size = min(chunk, pos)
+            pos -= size
+            f.seek(pos)
+            head, *rest = f.read(size).split(b"\n")
+            if rest:
+                rest[-1] += b"".join(reversed(parts))
+                parts = []
+                for raw in reversed(rest):
+                    yield from reversed(raw.decode("utf-8", errors="replace").splitlines())
+            parts.append(head)
+        yield from reversed(b"".join(reversed(parts)).decode("utf-8", errors="replace").splitlines())
+
+
 def digest(transcript_path, end_offset, *, max_exchanges=None, max_record_chars=None,
            max_digest_bytes=None, rules_path=None):
     exchanges = max_exchanges or config.DIGEST_EXCHANGES
@@ -127,10 +146,8 @@ def digest(transcript_path, end_offset, *, max_exchanges=None, max_record_chars=
     path = Path(transcript_path)
     if not path.exists() or end_offset <= 0:
         return ""
-    with open(path, "rb") as f:
-        data = f.read(end_offset)
     kept, total, users_seen = [], 0, 0
-    for line in reversed(data.decode("utf-8", errors="replace").splitlines()):
+    for line in _lines_backward(path, end_offset):
         try:
             entry = _digest_record(line, record_chars)
         except (json.JSONDecodeError, KeyError, TypeError, AttributeError):
